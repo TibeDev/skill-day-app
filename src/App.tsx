@@ -1,0 +1,171 @@
+import { useEffect, useState } from "react";
+import { blockConfigSchema, dailyTaskSchema, progressSchema } from "./domain/schemas";
+import type { BlockConfig, DailyTask, Difficulty, Progress } from "./domain/schemas";
+import { emptyProgress, completeTask } from "./domain/xp";
+import { platform } from "./platform";
+import type { BlockerState } from "./platform/types";
+import { createSampleTask } from "./sampleTasks";
+import { TodayScreen } from "./features/today/TodayScreen";
+import { SettingsScreen } from "./features/settings/SettingsScreen";
+import { PairScreen } from "./features/pair/PairScreen";
+
+const KEYS = {
+  task: "today.task",
+  config: "settings.blockConfig",
+  progress: "progress",
+  deviceId: "device.id",
+};
+
+const DEFAULT_CONFIG: BlockConfig = {
+  enabled: true,
+  deadlineTime: "19:00",
+  blockedPackages: ["com.instagram.android", "com.zhiliaoapp.musically"],
+};
+
+type Tab = "today" | "settings" | "pair";
+
+function parseOrDefault<T>(raw: string | null, parse: (value: unknown) => T, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return parse(JSON.parse(raw));
+  } catch {
+    return fallback;
+  }
+}
+
+export default function App() {
+  const [ready, setReady] = useState(false);
+  const [tab, setTab] = useState<Tab>("today");
+  const [task, setTask] = useState<DailyTask | null>(null);
+  const [config, setConfig] = useState<BlockConfig>(DEFAULT_CONFIG);
+  const [progress, setProgress] = useState<Progress>(emptyProgress);
+  const [deviceId, setDeviceId] = useState("");
+  const [blocker, setBlocker] = useState<BlockerState>({ status: "disabled", native: false });
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [taskRaw, configRaw, progressRaw, deviceRaw] = await Promise.all([
+        platform.storage.get(KEYS.task),
+        platform.storage.get(KEYS.config),
+        platform.storage.get(KEYS.progress),
+        platform.storage.get(KEYS.deviceId),
+      ]);
+      if (cancelled) return;
+      setTask(parseOrDefault<DailyTask | null>(taskRaw, dailyTaskSchema.parse, null));
+      setConfig(parseOrDefault<BlockConfig>(configRaw, blockConfigSchema.parse, DEFAULT_CONFIG));
+      setProgress(parseOrDefault<Progress>(progressRaw, progressSchema.parse, emptyProgress()));
+      const id = deviceRaw ?? crypto.randomUUID();
+      setDeviceId(id);
+      if (!deviceRaw) await platform.storage.set(KEYS.deviceId, id);
+      setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    void platform.storage.set(KEYS.task, JSON.stringify(task));
+  }, [task, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void platform.storage.set(KEYS.config, JSON.stringify(config));
+  }, [config, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void platform.storage.set(KEYS.progress, JSON.stringify(progress));
+  }, [progress, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    void platform.blocker
+      .apply(config, task?.status === "passed", task?.deadlineISO)
+      .then((state) => {
+        if (!cancelled) setBlocker(state);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [config, task, ready]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  function createTask(difficulty: Difficulty) {
+    setTask(createSampleTask(difficulty, config.deadlineTime));
+  }
+
+  function completeTodayTask() {
+    if (!task || task.status === "passed") return;
+    const result = completeTask(progress, {
+      taskId: task.id,
+      date: task.date,
+      difficulty: task.difficulty,
+      kind: task.kind,
+    });
+    setProgress(result.progress);
+    setTask({ ...task, status: "passed" });
+  }
+
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col">
+      <header className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50/90 px-4 py-3 backdrop-blur">
+        <div className="flex items-center justify-between">
+          <h1 className="text-lg font-bold">Skill Day</h1>
+          <span className="rounded-full bg-slate-200 px-2 py-1 text-xs font-medium text-slate-600">
+            {platform.kind}
+          </span>
+        </div>
+      </header>
+
+      <main className="flex-1 px-4 py-4 pb-24">
+        {!ready ? (
+          <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
+        ) : tab === "today" ? (
+          <TodayScreen
+            task={task}
+            config={config}
+            progress={progress}
+            blocker={blocker}
+            now={now}
+            onCreate={createTask}
+            onComplete={completeTodayTask}
+            onClear={() => setTask(null)}
+          />
+        ) : tab === "settings" ? (
+          <SettingsScreen config={config} onChange={setConfig} />
+        ) : (
+          <PairScreen deviceId={deviceId} />
+        )}
+      </main>
+
+      <nav className="fixed bottom-0 left-1/2 z-10 flex w-full max-w-2xl -translate-x-1/2 gap-1 border-t border-slate-200 bg-white/95 px-2 py-2 backdrop-blur">
+        {(
+          [
+            ["today", "Today"],
+            ["settings", "Settings"],
+            ["pair", "Pair"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className={`min-h-12 flex-1 rounded-xl text-sm font-semibold transition ${
+              tab === key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
