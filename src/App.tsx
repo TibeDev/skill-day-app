@@ -244,13 +244,8 @@ export default function App() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50/90 px-4 py-3 backdrop-blur">
-        <div className="flex items-center justify-between">
-          <h1 className="text-lg font-bold">Skill Day</h1>
-          <span className="rounded-full bg-slate-200 px-2 py-1 text-xs font-medium text-slate-600">
-            {platform.kind}
-          </span>
-        </div>
+      <header className="app-header sticky top-0 z-10 border-b border-slate-200 bg-slate-50/90 pb-3 backdrop-blur">
+        <h1 className="text-lg font-bold">Skill Day</h1>
       </header>
 
       <main className="flex-1 px-4 py-4 pb-24">
@@ -304,7 +299,7 @@ export default function App() {
         )}
       </main>
 
-      <nav className="fixed bottom-0 left-1/2 z-10 flex w-full max-w-2xl -translate-x-1/2 gap-1 border-t border-slate-200 bg-white/95 px-2 py-2 backdrop-blur">
+      <nav className="app-tabbar fixed bottom-0 left-1/2 z-10 flex w-full max-w-2xl -translate-x-1/2 gap-1 border-t border-slate-200 bg-white/95 pt-2 backdrop-blur">
         {(
           [
             ["today", "Today"],
