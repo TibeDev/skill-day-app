@@ -44,7 +44,7 @@ public class BlockerService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!BlockGate.hasUsageAccess(this)) {
+        if (!BlockGate.shouldMonitorToday(this)) {
             stopSelf();
         }
         return START_STICKY;

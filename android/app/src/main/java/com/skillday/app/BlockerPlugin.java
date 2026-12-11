@@ -118,6 +118,7 @@ public class BlockerPlugin extends Plugin {
         result.put("monitoring", prefs.getBoolean("monitoring", false));
         result.put("blocked", enabled
                 && BlockGate.hasUsageAccess(context)
+                && BlockGate.hasTaskToday(context)
                 && BlockGate.deadlinePassed(context)
                 && !BlockGate.taskCompleteToday(context));
         return result;

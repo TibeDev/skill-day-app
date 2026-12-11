@@ -30,10 +30,20 @@ final class BlockGate {
         return mode == AppOpsManager.MODE_ALLOWED;
     }
 
+    static boolean hasTaskToday(Context context) {
+        return LocalDate.now().toString().equals(prefs(context).getString("taskDate", ""));
+    }
+
     static boolean taskCompleteToday(Context context) {
         SharedPreferences prefs = prefs(context);
-        return prefs.getBoolean("taskComplete", false)
-                && LocalDate.now().toString().equals(prefs.getString("taskDate", ""));
+        return prefs.getBoolean("taskComplete", false) && hasTaskToday(context);
+    }
+
+    static boolean shouldMonitorToday(Context context) {
+        return prefs(context).getBoolean("enabled", false)
+                && hasUsageAccess(context)
+                && hasTaskToday(context)
+                && !taskCompleteToday(context);
     }
 
     static boolean deadlinePassed(Context context) {
@@ -54,6 +64,7 @@ final class BlockGate {
         if (packageName == null || packageName.isEmpty()) return false;
         if (packageName.equals(context.getPackageName())) return false;
         if (!prefs(context).getBoolean("enabled", false)) return false;
+        if (!hasTaskToday(context)) return false;
         if (!blockedPackages(context).contains(packageName)) return false;
         return deadlinePassed(context) && !taskCompleteToday(context);
     }

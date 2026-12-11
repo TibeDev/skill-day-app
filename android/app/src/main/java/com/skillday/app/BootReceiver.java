@@ -9,8 +9,7 @@ import androidx.core.content.ContextCompat;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        boolean enabled = BlockGate.prefs(context).getBoolean("enabled", false);
-        if (!enabled || !BlockGate.hasUsageAccess(context)) return;
+        if (!BlockGate.shouldMonitorToday(context)) return;
         ContextCompat.startForegroundService(
                 context,
                 new Intent(context, BlockerService.class));

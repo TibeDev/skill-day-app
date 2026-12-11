@@ -19,22 +19,23 @@ const storage: StoragePort = {
 export const capacitorBlocker: BlockerPort = {
   async apply(config, taskComplete, deadlineISO, taskTitle, taskDate) {
     try {
+      const hasTask = Boolean(deadlineISO && taskDate);
       await BlockerNative.setConfig({
-        enabled: config.enabled,
+        enabled: config.enabled && hasTask,
         deadlineTime: config.deadlineTime,
         packages: config.blockedPackages,
         taskTitle: taskTitle ?? "today's task",
         taskDate: taskDate ?? "",
         taskComplete,
       });
-      if (config.enabled) {
+      if (config.enabled && hasTask) {
         await BlockerNative.startMonitoring();
       } else {
         await BlockerNative.stopMonitoring();
       }
       const status = await BlockerNative.getStatus();
       return {
-        status: status.blocked ? "blocking" : config.enabled ? "ok" : "disabled",
+        status: status.blocked ? "blocking" : config.enabled && hasTask ? "ok" : "disabled",
         native: true,
       };
     } catch {
