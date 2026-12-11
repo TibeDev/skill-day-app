@@ -5,6 +5,8 @@ use ed25519_dalek::{Signer, SigningKey};
 use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 
+mod sync;
+
 const KEYRING_SERVICE: &str = "com.skillday.app";
 const QR_KEY_ENTRY: &str = "qr.private";
 
@@ -59,6 +61,8 @@ struct QrSignRequest {
   task_id: String,
   date: String,
   nonce: String,
+  score: Option<f64>,
+  score_max: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -69,7 +73,7 @@ struct QrSigned {
   public_key: String,
 }
 
-fn qr_signing_key() -> Result<SigningKey, String> {
+pub(crate) fn qr_signing_key() -> Result<SigningKey, String> {
   let entry = keyring_entry(QR_KEY_ENTRY)?;
   match entry.get_password() {
     Ok(encoded) => {
@@ -117,20 +121,41 @@ fn qr_sign(request: QrSignRequest) -> Result<QrSigned, String> {
     .map_err(|error| error.to_string())?
     .as_secs()
     + 600;
-  let payload = serde_json::json!({
+  let mut payload = serde_json::json!({
     "type": "complete",
     "taskId": request.task_id,
     "date": request.date,
     "nonce": request.nonce,
     "exp": exp,
-  })
-  .to_string();
+  });
+  if let Some(score) = request.score {
+    payload["score"] = serde_json::json!(score);
+  }
+  if let Some(score_max) = request.score_max {
+    payload["scoreMax"] = serde_json::json!(score_max);
+  }
+  let payload = payload.to_string();
   let signature = key.sign(payload.as_bytes());
   Ok(QrSigned {
     payload,
     signature: URL_SAFE_NO_PAD.encode(signature.to_bytes()),
     public_key: URL_SAFE_NO_PAD.encode(key.verifying_key().to_bytes()),
   })
+}
+
+#[tauri::command]
+fn sync_start(package_json: String, device_id: String) -> Result<sync::SyncQr, String> {
+  sync::start(package_json, device_id)
+}
+
+#[tauri::command]
+fn sync_status() -> sync::SyncStatus {
+  sync::status()
+}
+
+#[tauri::command]
+fn sync_stop() {
+  sync::stop();
 }
 
 #[tauri::command]
@@ -249,6 +274,8 @@ async fn ai_cli(request: AiCliRequest) -> Result<AiChatResponse, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_fs::init())
     .invoke_handler(tauri::generate_handler![
       ai_set_key,
       ai_has_key,
@@ -257,7 +284,10 @@ pub fn run() {
       ai_cli,
       qr_identity,
       qr_rotate,
-      qr_sign
+      qr_sign,
+      sync_start,
+      sync_status,
+      sync_stop
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {
