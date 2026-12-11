@@ -1,0 +1,17 @@
+node_modules
+dist
+dist-ssr
+*.local
+.DS_Store
+
+src-tauri/target
+src-tauri/gen
+
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+android/.idea
+*.iml
+*.apk
+*.aab
