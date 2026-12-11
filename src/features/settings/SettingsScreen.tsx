@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { AiSettings, BlockConfig, UserProfile } from "../../domain/schemas";
 import { AiSettingsPanel } from "./AiSettingsPanel";
 import { ProfilePanel } from "./ProfilePanel";
+import { BlockerPermissionsPanel } from "./BlockerPermissionsPanel";
 
 export const COMMON_APPS = [
   { package: "com.instagram.android", label: "Instagram" },
@@ -53,7 +54,8 @@ export function SettingsScreen({
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-semibold">Deadline and blocking</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Blocking is stubbed in this build. The deadline and blocklist are saved locally.
+          Android uses native blocking. Desktop and browser builds simulate block status. The
+          deadline and blocklist are stored locally.
         </p>
 
         <label className="mt-4 flex min-h-12 items-center justify-between gap-3 rounded-xl bg-slate-50 px-4">
@@ -78,6 +80,8 @@ export function SettingsScreen({
           />
         </label>
       </section>
+
+      <BlockerPermissionsPanel />
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-semibold">Blocked apps</h2>

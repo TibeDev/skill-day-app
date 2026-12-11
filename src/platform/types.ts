@@ -13,8 +13,25 @@ export type BlockerState = {
   native: boolean;
 };
 
+export type BlockerPermissions = {
+  usageAccess: boolean;
+  overlay: boolean;
+  notifications: boolean;
+  monitoring: boolean;
+};
+
+export type BlockerSettingsTarget = "usage" | "overlay" | "notifications";
+
 export interface BlockerPort {
-  apply(config: BlockConfig, taskComplete: boolean, deadlineISO?: string): Promise<BlockerState>;
+  apply(
+    config: BlockConfig,
+    taskComplete: boolean,
+    deadlineISO?: string,
+    taskTitle?: string,
+    taskDate?: string,
+  ): Promise<BlockerState>;
+  permissions?(): Promise<BlockerPermissions>;
+  openSettings?(target: BlockerSettingsTarget): Promise<void>;
 }
 
 export interface Platform {

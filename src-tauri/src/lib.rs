@@ -1,8 +1,12 @@
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use ed25519_dalek::{Signer, SigningKey};
+use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 
 const KEYRING_SERVICE: &str = "com.skillday.app";
+const QR_KEY_ENTRY: &str = "qr.private";
 
 #[derive(Deserialize, Serialize)]
 struct ChatMessage {
@@ -41,6 +45,92 @@ fn tail(text: &str, limit: usize) -> String {
     return text.to_string();
   }
   text.chars().skip(count - limit).collect()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QrIdentity {
+  public_key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct QrSignRequest {
+  task_id: String,
+  date: String,
+  nonce: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QrSigned {
+  payload: String,
+  signature: String,
+  public_key: String,
+}
+
+fn qr_signing_key() -> Result<SigningKey, String> {
+  let entry = keyring_entry(QR_KEY_ENTRY)?;
+  match entry.get_password() {
+    Ok(encoded) => {
+      let bytes = URL_SAFE_NO_PAD
+        .decode(encoded)
+        .map_err(|error| error.to_string())?;
+      let secret: [u8; 32] = bytes
+        .try_into()
+        .map_err(|_| "Stored QR key has the wrong length".to_string())?;
+      Ok(SigningKey::from_bytes(&secret))
+    }
+    Err(keyring::Error::NoEntry) => {
+      let key = SigningKey::generate(&mut OsRng);
+      entry
+        .set_password(&URL_SAFE_NO_PAD.encode(key.to_bytes()))
+        .map_err(|error| error.to_string())?;
+      Ok(key)
+    }
+    Err(error) => Err(error.to_string()),
+  }
+}
+
+#[tauri::command]
+fn qr_identity() -> Result<QrIdentity, String> {
+  let key = qr_signing_key()?;
+  Ok(QrIdentity {
+    public_key: URL_SAFE_NO_PAD.encode(key.verifying_key().to_bytes()),
+  })
+}
+
+#[tauri::command]
+fn qr_rotate() -> Result<QrIdentity, String> {
+  match keyring_entry(QR_KEY_ENTRY)?.delete_credential() {
+    Ok(()) | Err(keyring::Error::NoEntry) => {}
+    Err(error) => return Err(error.to_string()),
+  }
+  qr_identity()
+}
+
+#[tauri::command]
+fn qr_sign(request: QrSignRequest) -> Result<QrSigned, String> {
+  let key = qr_signing_key()?;
+  let exp = SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .map_err(|error| error.to_string())?
+    .as_secs()
+    + 600;
+  let payload = serde_json::json!({
+    "type": "complete",
+    "taskId": request.task_id,
+    "date": request.date,
+    "nonce": request.nonce,
+    "exp": exp,
+  })
+  .to_string();
+  let signature = key.sign(payload.as_bytes());
+  Ok(QrSigned {
+    payload,
+    signature: URL_SAFE_NO_PAD.encode(signature.to_bytes()),
+    public_key: URL_SAFE_NO_PAD.encode(key.verifying_key().to_bytes()),
+  })
 }
 
 #[tauri::command]
@@ -164,7 +254,10 @@ pub fn run() {
       ai_has_key,
       ai_delete_key,
       ai_chat,
-      ai_cli
+      ai_cli,
+      qr_identity,
+      qr_rotate,
+      qr_sign
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {

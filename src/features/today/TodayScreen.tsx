@@ -65,8 +65,8 @@ export function TodayScreen({
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
           <p className="font-semibold">Deadline passed</p>
           <p className="text-sm">
-            {config.blockedPackages.length} app(s) would be blocked until this task is complete.
-            Blocking is simulated in this build.
+            {config.blockedPackages.length} app(s) stay blocked until this task is complete.
+            Android blocks natively. Desktop and browser show status only.
           </p>
         </div>
       )}

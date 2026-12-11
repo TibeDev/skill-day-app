@@ -1,6 +1,7 @@
 import { Preferences } from "@capacitor/preferences";
 import type { BlockerPort, Platform, StoragePort } from "./types";
 import { webBlocker } from "./web-mock";
+import { BlockerNative } from "./blocker-native";
 
 const storage: StoragePort = {
   async get(key) {
@@ -16,9 +17,42 @@ const storage: StoragePort = {
 };
 
 export const capacitorBlocker: BlockerPort = {
-  async apply(config, taskComplete, deadlineISO) {
-    const state = await webBlocker.apply(config, taskComplete, deadlineISO);
-    return { ...state, native: false };
+  async apply(config, taskComplete, deadlineISO, taskTitle, taskDate) {
+    try {
+      await BlockerNative.setConfig({
+        enabled: config.enabled,
+        deadlineTime: config.deadlineTime,
+        packages: config.blockedPackages,
+        taskTitle: taskTitle ?? "today's task",
+        taskDate: taskDate ?? "",
+        taskComplete,
+      });
+      if (config.enabled) {
+        await BlockerNative.startMonitoring();
+      } else {
+        await BlockerNative.stopMonitoring();
+      }
+      const status = await BlockerNative.getStatus();
+      return {
+        status: status.blocked ? "blocking" : config.enabled ? "ok" : "disabled",
+        native: true,
+      };
+    } catch {
+      const state = await webBlocker.apply(config, taskComplete, deadlineISO);
+      return { ...state, native: false };
+    }
+  },
+  async permissions() {
+    const status = await BlockerNative.getStatus();
+    return {
+      usageAccess: status.usageAccess,
+      overlay: status.overlay,
+      notifications: status.notifications,
+      monitoring: status.monitoring,
+    };
+  },
+  async openSettings(target) {
+    await BlockerNative.openSettings({ target });
   },
 };
 

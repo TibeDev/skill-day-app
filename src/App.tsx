@@ -4,6 +4,7 @@ import {
   blockConfigSchema,
   dailyTaskSchema,
   evaluationSchema,
+  pairingSchema,
   progressSchema,
   userProfileSchema,
 } from "./domain/schemas";
@@ -13,11 +14,13 @@ import type {
   DailyTask,
   Difficulty,
   Evaluation,
+  Pairing,
   Progress,
   UserProfile,
 } from "./domain/schemas";
 import { emptyProgress, completeTask } from "./domain/xp";
 import { localDateISO } from "./domain/deadline";
+import type { CompletePayload } from "./domain/qr";
 import { platform } from "./platform";
 import type { BlockerState } from "./platform/types";
 import { createSampleTask } from "./sampleTasks";
@@ -34,6 +37,8 @@ const KEYS = {
   ai: "settings.ai",
   profile: "profile",
   evaluations: "evaluations",
+  pairing: "pairing",
+  nonces: "completion.nonces",
 };
 
 const DEFAULT_CONFIG: BlockConfig = {
@@ -72,13 +77,15 @@ export default function App() {
   const [aiSettings, setAiSettings] = useState<AiSettings>(DEFAULT_AI);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
+  const [pairing, setPairing] = useState<Pairing | null>(null);
+  const [usedNonces, setUsedNonces] = useState<string[]>([]);
   const [blocker, setBlocker] = useState<BlockerState>({ status: "disabled", native: false });
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [taskRaw, configRaw, progressRaw, deviceRaw, aiRaw, profileRaw, evalRaw] =
+      const [taskRaw, configRaw, progressRaw, deviceRaw, aiRaw, profileRaw, evalRaw, pairingRaw, nonceRaw] =
         await Promise.all([
           platform.storage.get(KEYS.task),
           platform.storage.get(KEYS.config),
@@ -87,6 +94,8 @@ export default function App() {
           platform.storage.get(KEYS.ai),
           platform.storage.get(KEYS.profile),
           platform.storage.get(KEYS.evaluations),
+          platform.storage.get(KEYS.pairing),
+          platform.storage.get(KEYS.nonces),
         ]);
       if (cancelled) return;
       const loadedTask = parseOrDefault<DailyTask | null>(taskRaw, dailyTaskSchema.parse, null);
@@ -97,6 +106,19 @@ export default function App() {
       setProfile(parseOrDefault<UserProfile | null>(profileRaw, userProfileSchema.parse, null));
       setEvaluations(
         parseOrDefault<Evaluation[]>(evalRaw, evaluationSchema.array().parse, []),
+      );
+      setPairing(
+        parseOrDefault<Pairing | null>(pairingRaw, pairingSchema.parse, null),
+      );
+      setUsedNonces(
+        parseOrDefault<string[]>(
+          nonceRaw,
+          (value) => {
+            if (!Array.isArray(value)) throw new Error("Expected nonce list");
+            return value.filter((item): item is string => typeof item === "string");
+          },
+          [],
+        ),
       );
       const id = deviceRaw ?? crypto.randomUUID();
       setDeviceId(id);
@@ -140,9 +162,19 @@ export default function App() {
 
   useEffect(() => {
     if (!ready) return;
+    void platform.storage.set(KEYS.pairing, JSON.stringify(pairing));
+  }, [pairing, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void platform.storage.set(KEYS.nonces, JSON.stringify(usedNonces));
+  }, [usedNonces, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
     let cancelled = false;
     void platform.blocker
-      .apply(config, task?.status === "passed", task?.deadlineISO)
+      .apply(config, task?.status === "passed", task?.deadlineISO, task?.title, task?.date)
       .then((state) => {
         if (!cancelled) setBlocker(state);
       });
@@ -190,6 +222,16 @@ export default function App() {
     }
     if (task.status !== "passed") {
       setTask({ ...task, status: "failed", evaluationId: evaluation.id });
+    }
+  }
+
+  function recordCompletion(payload: CompletePayload) {
+    setUsedNonces((current) =>
+      current.includes(payload.nonce) ? current : [...current, payload.nonce].slice(-200),
+    );
+    if (!task) return;
+    if (payload.taskId === task.id && task.status !== "passed") {
+      completeTodayTask();
     }
   }
 
@@ -243,7 +285,15 @@ export default function App() {
             onProfileChange={setProfile}
           />
         ) : (
-          <PairScreen deviceId={deviceId} />
+          <PairScreen
+            deviceId={deviceId}
+            pairing={pairing}
+            onPairing={setPairing}
+            task={task}
+            usedNonces={usedNonces}
+            onCompletion={recordCompletion}
+            onTask={setTask}
+          />
         )}
       </main>
 
