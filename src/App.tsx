@@ -28,6 +28,7 @@ import { TodayScreen } from "./features/today/TodayScreen";
 import { SettingsScreen } from "./features/settings/SettingsScreen";
 import { PairScreen } from "./features/pair/PairScreen";
 import { LearnScreen } from "./features/learn/LearnScreen";
+import { ProgressScreen } from "./features/progress/ProgressScreen";
 
 const KEYS = {
   task: "today.task",
@@ -56,7 +57,7 @@ const DEFAULT_AI: AiSettings = {
   acpArgs: ["run"],
 };
 
-type Tab = "today" | "learn" | "settings" | "pair";
+type Tab = "today" | "learn" | "progress" | "settings" | "pair";
 
 function parseOrDefault<T>(raw: string | null, parse: (value: unknown) => T, fallback: T): T {
   if (!raw) return fallback;
@@ -199,6 +200,7 @@ export default function App() {
       date: task.date,
       difficulty: task.difficulty,
       kind: task.kind,
+      title: task.title,
     });
     setProgress(result.progress);
     setTask({ ...task, status: "passed" });
@@ -214,6 +216,8 @@ export default function App() {
           date: task.date,
           difficulty: task.difficulty,
           kind: task.kind,
+          title: task.title,
+          score: evaluation.score,
         });
         setProgress(result.progress);
       }
@@ -265,6 +269,7 @@ export default function App() {
             aiSettings={aiSettings}
             profile={profile}
             onGeneratedTask={setTask}
+            onOpenSettings={() => setTab("settings")}
           />
         ) : tab === "learn" ? (
           <LearnScreen
@@ -275,6 +280,8 @@ export default function App() {
             onEvaluation={recordEvaluation}
             onCompleteManually={completeTodayTask}
           />
+        ) : tab === "progress" ? (
+          <ProgressScreen progress={progress} task={task} />
         ) : tab === "settings" ? (
           <SettingsScreen
             config={config}
@@ -302,6 +309,7 @@ export default function App() {
           [
             ["today", "Today"],
             ["learn", "Learn"],
+            ["progress", "Progress"],
             ["settings", "Settings"],
             ["pair", "Pair"],
           ] as const

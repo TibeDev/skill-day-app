@@ -10,14 +10,35 @@ export const STREAK_BONUS_PER_DAY = 10;
 export const STREAK_BONUS_CAP = 50;
 export const XP_PER_LEVEL = 500;
 
+export type XpHistoryEntry = {
+  taskId: string;
+  date: string;
+  xpEarned: number;
+  title?: string;
+  difficulty?: Difficulty;
+  kind?: "project" | "exam" | "quick";
+};
+
 export type XpProgress = {
   xp: number;
   level: number;
   streakDays: number;
   lastCompletedDate: string | null;
   badges: string[];
-  history: { taskId: string; date: string; xpEarned: number }[];
+  history: XpHistoryEntry[];
 };
+
+export const BADGES = [
+  { id: "first-pass", label: "First pass", description: "Complete your first task." },
+  { id: "seven-day-streak", label: "7-day streak", description: "Complete a task 7 days in a row." },
+  { id: "first-hard", label: "First hard task", description: "Finish a hard task." },
+  { id: "ten-projects", label: "10 projects", description: "Finish 10 project tasks." },
+  { id: "exam-ace", label: "Exam ace", description: "Score 90 or higher on an exam." },
+] as const;
+
+export function badgeLabel(id: string): string {
+  return BADGES.find((badge) => badge.id === id)?.label ?? id;
+}
 
 export type CompletionResult = {
   progress: XpProgress;
@@ -46,6 +67,7 @@ export function completeTask(
     date: string;
     difficulty: Difficulty;
     kind: "project" | "exam" | "quick";
+    title?: string;
     score?: number;
   },
 ): CompletionResult {
@@ -66,7 +88,14 @@ export function completeTask(
 
   const history = [
     ...progress.history,
-    { taskId: input.taskId, date: input.date, xpEarned },
+    {
+      taskId: input.taskId,
+      date: input.date,
+      xpEarned,
+      title: input.title,
+      difficulty: input.difficulty,
+      kind: input.kind,
+    },
   ].slice(-365);
   const xp = progress.xp + xpEarned;
 
@@ -74,7 +103,7 @@ export function completeTask(
   if (history.length >= 1) earned.add("first-pass");
   if (nextStreak >= 7) earned.add("seven-day-streak");
   if (input.difficulty === "hard") earned.add("first-hard");
-  if (history.filter((entry) => entry.xpEarned > 0).length >= 10) {
+  if (history.filter((entry) => entry.kind === "project").length >= 10) {
     earned.add("ten-projects");
   }
   if ((input.score ?? 0) >= 90) earned.add("exam-ace");

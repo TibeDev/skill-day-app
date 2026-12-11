@@ -113,6 +113,9 @@ export const progressSchema = z.object({
       taskId: z.string().min(1),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       xpEarned: z.number().int().min(0),
+      title: z.string().optional(),
+      difficulty: difficultySchema.optional(),
+      kind: z.enum(["project", "exam", "quick"]).optional(),
     }),
   ),
 });

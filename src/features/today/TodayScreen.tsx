@@ -9,8 +9,11 @@ import type {
 } from "../../domain/schemas";
 import type { BlockerState } from "../../platform/types";
 import { formatCountdown } from "../../domain/deadline";
+import { badgeLabel } from "../../domain/xp";
 import { DIFFICULTIES } from "../../sampleTasks";
 import { AiTaskPanel } from "./AiTaskPanel";
+import { Mascot } from "../shared/Mascot";
+import type { MascotState } from "../shared/Mascot";
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   easy: "Easy",
@@ -36,6 +39,7 @@ type Props = {
   aiSettings: AiSettings;
   profile: UserProfile | null;
   onGeneratedTask: (task: DailyTask) => void;
+  onOpenSettings: () => void;
 };
 
 export function TodayScreen({
@@ -50,11 +54,56 @@ export function TodayScreen({
   aiSettings,
   profile,
   onGeneratedTask,
+  onOpenSettings,
 }: Props) {
   const [picking, setPicking] = useState(false);
 
+  const mascotState: MascotState =
+    blocker.status === "blocking"
+      ? "blocked"
+      : task?.status === "passed"
+        ? progress.streakDays >= 7
+          ? "celebrate"
+          : "happy"
+        : task
+          ? "encourage"
+          : "idle";
+
+  const mascotMessage =
+    mascotState === "blocked"
+      ? "Deadline passed. Finish the task to unlock."
+      : mascotState === "celebrate"
+        ? "A week or more. Keep it going."
+        : mascotState === "happy"
+          ? "Today is done. XP and streak saved."
+          : mascotState === "encourage"
+            ? "One task today. Keep it small."
+            : "Pick one skill for today.";
+
   return (
     <div className="flex flex-col gap-4">
+      <section className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <Mascot state={mascotState} />
+        <p className="text-sm font-medium text-slate-700">{mascotMessage}</p>
+      </section>
+
+      {!profile && (
+        <section className="rounded-2xl border border-indigo-200 bg-indigo-50 p-5">
+          <h2 className="text-lg font-semibold text-indigo-950">Start here</h2>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-indigo-900">
+            <li>Add goals and daily minutes to your profile.</li>
+            <li>Pick a task and finish it to start XP and your streak.</li>
+            <li>On Android, grant usage access so blocking can work.</li>
+          </ol>
+          <button
+            onClick={onOpenSettings}
+            className="mt-4 min-h-12 rounded-xl bg-indigo-700 px-4 font-semibold text-white"
+          >
+            Set up profile and permissions
+          </button>
+        </section>
+      )}
+
       <section className="grid grid-cols-3 gap-3">
         <Stat label="Level" value={String(progress.level)} />
         <Stat label="XP" value={String(progress.xp)} />
@@ -201,7 +250,7 @@ export function TodayScreen({
           <div className="mt-2 flex flex-wrap gap-2">
             {progress.badges.map((badge) => (
               <span key={badge} className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
-                {badge}
+                {badgeLabel(badge)}
               </span>
             ))}
           </div>

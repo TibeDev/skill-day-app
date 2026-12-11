@@ -59,4 +59,39 @@ describe("xp", () => {
     expect(result.progress.badges).toContain("exam-ace");
     expect(result.progress.badges).toContain("first-hard");
   });
+
+  it("stores task details and counts only projects for the project badge", () => {
+    const base = {
+      xp: 0,
+      level: 1,
+      streakDays: 0,
+      lastCompletedDate: "2026-12-10" as string | null,
+      badges: [] as string[],
+      history: Array.from({ length: 9 }, (_, index) => ({
+        taskId: `p${index}`,
+        date: "2026-12-10",
+        xpEarned: 150,
+        kind: "project" as const,
+      })),
+    };
+    const quick = completeTask(base, {
+      taskId: "quick",
+      date: "2026-12-11",
+      difficulty: "easy",
+      kind: "quick",
+      title: "Quick drill",
+    });
+    expect(quick.progress.badges).not.toContain("ten-projects");
+    expect(quick.progress.history.at(-1)?.title).toBe("Quick drill");
+
+    const project = completeTask(base, {
+      taskId: "project",
+      date: "2026-12-11",
+      difficulty: "medium",
+      kind: "project",
+      title: "Portfolio piece",
+    });
+    expect(project.progress.badges).toContain("ten-projects");
+    expect(project.progress.history.at(-1)?.title).toBe("Portfolio piece");
+  });
 });
