@@ -1,20 +1,25 @@
 import type { ChatMessage } from "./types";
-import type { DailyTask, Difficulty, UserProfile } from "../domain/schemas";
+import type { DailyTask, Difficulty, LearnerProfile } from "../domain/schemas";
 import type { TaskKind } from "./types";
 
 export type GenerationInput = {
-  profile: UserProfile;
+  profile: LearnerProfile;
   difficulty: Difficulty;
   kind: TaskKind;
 };
 
-function profileBlock(profile: UserProfile): string {
+function profileBlock(profile: LearnerProfile): string {
   return [
+    `Display name: ${profile.displayName || "not specified"}`,
     `Goals: ${profile.goals.join(", ") || "not specified"}`,
     `Interests: ${profile.interests.join(", ") || "not specified"}`,
     `Current level: ${profile.currentLevel || "not specified"}`,
     `Daily minutes available: ${profile.dailyMinutes}`,
     `Target skills: ${profile.targetSkills.join(", ") || "not specified"}`,
+    `Preferred formats: ${profile.preferredFormats.join(", ") || "not specified"}`,
+    `Constraints: ${profile.constraints || "not specified"}`,
+    `Motivation: ${profile.motivation || "not specified"}`,
+    `Learner brief: ${profile.agentBrief || "not specified"}`,
   ].join("\n");
 }
 
@@ -114,5 +119,111 @@ ${JSON.stringify(task)}`,
     },
     ...transcript,
     { role: "user", content: question },
+  ];
+}
+
+
+export type PlanOutlineDay = {
+  index: number;
+  date: string;
+  focus: string;
+  kind: "quick" | "project" | "exam";
+  difficulty: Difficulty;
+};
+
+export type PlanOutline = {
+  title: string;
+  days: PlanOutlineDay[];
+};
+
+export function buildAgentBriefPrompt(profile: LearnerProfile): ChatMessage[] {
+  return [
+    {
+      role: "system",
+      content:
+        "You write a detailed learner brief for a learning-plan generator. " +
+        "Keep the learner's own goals, constraints, and motivation concrete. " +
+        "Reply with JSON only, no markdown.",
+    },
+    {
+      role: "user",
+      content:
+        `Learner survey:
+${JSON.stringify(profile.surveyResponses, null, 2)}
+
+${profileBlock(profile)}
+
+` +
+        "Write a concise but detailed brief of 120-220 words. " +
+        'Return exactly {"brief": string}.',
+    },
+  ];
+}
+
+export function buildPlanOutlinePrompt(input: {
+  profile: LearnerProfile;
+  startDate: string;
+  days: number;
+}): ChatMessage[] {
+  return [
+    {
+      role: "system",
+      content:
+        "You design a multi-day learning plan for a self-improvement app. " +
+        "Reply with JSON only, no markdown. Use one primary item per calendar day.",
+    },
+    {
+      role: "user",
+      content:
+        `Build an outline for ${input.days} consecutive days starting ${input.startDate}.
+
+${profileBlock(input.profile)}
+
+Rules:
+- Exactly ${input.days} days.
+- Dates must be consecutive and start at ${input.startDate}.
+- Progress difficulty from easy to hard across the plan.
+- Mix quick practice, projects, and exams.
+- No duplicate topics.
+- Respect daily minutes and preferred formats.
+- index starts at 0.
+
+Return exactly:
+{"title": string, "days": [{"index": number, "date": "YYYY-MM-DD", "focus": string, "kind": "quick"|"project"|"exam", "difficulty": "easy"|"medium"|"hard"}]}`,
+    },
+  ];
+}
+
+export function buildPlanBatchPrompt(input: {
+  profile: LearnerProfile;
+  outlineSlice: PlanOutlineDay[];
+  startDate: string;
+}): ChatMessage[] {
+  return [
+    {
+      role: "system",
+      content:
+        "You write full daily learning tasks from a plan outline. " +
+        "Reply with JSON only, no markdown. Each task must be specific and checkable.",
+    },
+    {
+      role: "user",
+      content:
+        `Plan start date: ${input.startDate}
+
+${profileBlock(input.profile)}
+
+Outline slice:
+${JSON.stringify(input.outlineSlice, null, 2)}
+
+Write one task for every outline day. Do not add or skip days.
+- quick spec: {"summary": string, "checklist": string[]}
+- project spec: {"brief": string, "deliverables": string[], "requirements": string[], "rubric": string[]}
+- exam spec: {"topic": string, "passScore": number 0-100, "questions": [{"id": string, "kind": "mcq"|"short"|"scenario", "prompt": string, "choices"?: string[], "answerKey"?: string}]}
+Requirements must be objectively verifiable. Projects need a rubric. Exams need answer keys.
+
+Return exactly:
+{"tasks": [{"date": "YYYY-MM-DD", "difficulty": "easy"|"medium"|"hard", "title": string, "objectives": string[], "steps": string[], "resources": [{"label": string, "url": string}], "estMinutes": number, "kind": "quick"|"project"|"exam", "spec": object}]}`,
+    },
   ];
 }

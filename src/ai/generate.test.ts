@@ -11,11 +11,17 @@ import type { UserProfile } from "../domain/schemas";
 
 const profile: UserProfile = {
   id: "p1",
+  displayName: "Alex",
   goals: ["learn web development"],
   interests: ["coding"],
   currentLevel: "beginner",
   dailyMinutes: 60,
   targetSkills: ["HTML"],
+  preferredFormats: ["article"],
+  constraints: "",
+  motivation: "",
+  surveyResponses: [],
+  agentBrief: "Build a small website.",
   createdAt: "2026-12-11T00:00:00.000Z",
 };
 

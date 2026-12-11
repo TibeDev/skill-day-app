@@ -17,10 +17,12 @@ export type AiEvaluation = z.infer<typeof aiEvaluationSchema>;
 export function materializeEvaluation(
   result: AiEvaluation,
   provider: string,
+  taskId?: string,
 ): Evaluation {
   return {
     ...result,
     id: crypto.randomUUID(),
+    taskId,
     submissionId: crypto.randomUUID(),
     rawResponse: JSON.stringify(result),
     provider,
@@ -39,7 +41,7 @@ export async function evaluateTask(
     aiEvaluationSchema,
     "evaluation",
   );
-  return materializeEvaluation(result, providerName);
+  return materializeEvaluation(result, providerName, task.id);
 }
 
 export function parseEvaluationResponse(text: string): AiEvaluation {
