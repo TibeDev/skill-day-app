@@ -3,6 +3,7 @@ import {
   aiSettingsSchema,
   blockConfigSchema,
   dailyTaskSchema,
+  evaluationSchema,
   progressSchema,
   userProfileSchema,
 } from "./domain/schemas";
@@ -11,6 +12,7 @@ import type {
   BlockConfig,
   DailyTask,
   Difficulty,
+  Evaluation,
   Progress,
   UserProfile,
 } from "./domain/schemas";
@@ -22,6 +24,7 @@ import { createSampleTask } from "./sampleTasks";
 import { TodayScreen } from "./features/today/TodayScreen";
 import { SettingsScreen } from "./features/settings/SettingsScreen";
 import { PairScreen } from "./features/pair/PairScreen";
+import { LearnScreen } from "./features/learn/LearnScreen";
 
 const KEYS = {
   task: "today.task",
@@ -30,6 +33,7 @@ const KEYS = {
   deviceId: "device.id",
   ai: "settings.ai",
   profile: "profile",
+  evaluations: "evaluations",
 };
 
 const DEFAULT_CONFIG: BlockConfig = {
@@ -47,7 +51,7 @@ const DEFAULT_AI: AiSettings = {
   acpArgs: ["run"],
 };
 
-type Tab = "today" | "settings" | "pair";
+type Tab = "today" | "learn" | "settings" | "pair";
 
 function parseOrDefault<T>(raw: string | null, parse: (value: unknown) => T, fallback: T): T {
   if (!raw) return fallback;
@@ -67,13 +71,14 @@ export default function App() {
   const [deviceId, setDeviceId] = useState("");
   const [aiSettings, setAiSettings] = useState<AiSettings>(DEFAULT_AI);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
   const [blocker, setBlocker] = useState<BlockerState>({ status: "disabled", native: false });
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [taskRaw, configRaw, progressRaw, deviceRaw, aiRaw, profileRaw] =
+      const [taskRaw, configRaw, progressRaw, deviceRaw, aiRaw, profileRaw, evalRaw] =
         await Promise.all([
           platform.storage.get(KEYS.task),
           platform.storage.get(KEYS.config),
@@ -81,6 +86,7 @@ export default function App() {
           platform.storage.get(KEYS.deviceId),
           platform.storage.get(KEYS.ai),
           platform.storage.get(KEYS.profile),
+          platform.storage.get(KEYS.evaluations),
         ]);
       if (cancelled) return;
       const loadedTask = parseOrDefault<DailyTask | null>(taskRaw, dailyTaskSchema.parse, null);
@@ -89,6 +95,9 @@ export default function App() {
       setProgress(parseOrDefault<Progress>(progressRaw, progressSchema.parse, emptyProgress()));
       setAiSettings(parseOrDefault<AiSettings>(aiRaw, aiSettingsSchema.parse, DEFAULT_AI));
       setProfile(parseOrDefault<UserProfile | null>(profileRaw, userProfileSchema.parse, null));
+      setEvaluations(
+        parseOrDefault<Evaluation[]>(evalRaw, evaluationSchema.array().parse, []),
+      );
       const id = deviceRaw ?? crypto.randomUUID();
       setDeviceId(id);
       if (!deviceRaw) await platform.storage.set(KEYS.deviceId, id);
@@ -126,6 +135,11 @@ export default function App() {
 
   useEffect(() => {
     if (!ready) return;
+    void platform.storage.set(KEYS.evaluations, JSON.stringify(evaluations));
+  }, [evaluations, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
     let cancelled = false;
     void platform.blocker
       .apply(config, task?.status === "passed", task?.deadlineISO)
@@ -158,6 +172,30 @@ export default function App() {
     setTask({ ...task, status: "passed" });
   }
 
+  function recordEvaluation(evaluation: Evaluation) {
+    setEvaluations((current) => [evaluation, ...current].slice(0, 100));
+    if (!task) return;
+    if (evaluation.verdict === "pass") {
+      if (task.status !== "passed") {
+        const result = completeTask(progress, {
+          taskId: task.id,
+          date: task.date,
+          difficulty: task.difficulty,
+          kind: task.kind,
+        });
+        setProgress(result.progress);
+      }
+      setTask({ ...task, status: "passed", evaluationId: evaluation.id });
+      return;
+    }
+    if (task.status !== "passed") {
+      setTask({ ...task, status: "failed", evaluationId: evaluation.id });
+    }
+  }
+
+  const currentEvaluation =
+    evaluations.find((evaluation) => evaluation.id === task?.evaluationId) ?? null;
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col">
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50/90 px-4 py-3 backdrop-blur">
@@ -186,6 +224,15 @@ export default function App() {
             profile={profile}
             onGeneratedTask={setTask}
           />
+        ) : tab === "learn" ? (
+          <LearnScreen
+            key={task?.id ?? "no-task"}
+            task={task}
+            aiSettings={aiSettings}
+            evaluation={currentEvaluation}
+            onEvaluation={recordEvaluation}
+            onCompleteManually={completeTodayTask}
+          />
         ) : tab === "settings" ? (
           <SettingsScreen
             config={config}
@@ -204,6 +251,7 @@ export default function App() {
         {(
           [
             ["today", "Today"],
+            ["learn", "Learn"],
             ["settings", "Settings"],
             ["pair", "Pair"],
           ] as const

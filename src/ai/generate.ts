@@ -42,7 +42,7 @@ export function extractJson(text: string): unknown {
   return JSON.parse(candidate.slice(start, end + 1));
 }
 
-async function runStructured<T>(
+export async function runStructured<T>(
   provider: AiProvider,
   messages: ChatMessage[],
   schema: z.ZodType<T>,
