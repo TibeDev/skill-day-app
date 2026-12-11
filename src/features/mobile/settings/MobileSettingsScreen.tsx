@@ -1,10 +1,8 @@
 import { useState } from "react";
-import type { AiSettings, BlockConfig, UserProfile } from "../../domain/schemas";
-import { AiSettingsPanel } from "./AiSettingsPanel";
-import { ProfilePanel } from "./ProfilePanel";
-import { BlockerPermissionsPanel } from "./BlockerPermissionsPanel";
+import type { BlockConfig, Pairing } from "../../../domain/schemas";
+import { BlockerPermissionsPanel } from "../../settings/BlockerPermissionsPanel";
 
-export const COMMON_APPS = [
+const COMMON_APPS = [
   { package: "com.instagram.android", label: "Instagram" },
   { package: "com.zhiliaoapp.musically", label: "TikTok" },
   { package: "com.facebook.katana", label: "Facebook" },
@@ -13,24 +11,21 @@ export const COMMON_APPS = [
   { package: "com.reddit.frontpage", label: "Reddit" },
 ];
 
-type Props = {
-  config: BlockConfig;
-  onChange: (config: BlockConfig) => void;
-  aiSettings: AiSettings;
-  onAiChange: (settings: AiSettings) => void;
-  profile: UserProfile | null;
-  onProfileChange: (profile: UserProfile) => void;
-};
-
-export function SettingsScreen({
+export function MobileSettingsScreen({
   config,
   onChange,
-  aiSettings,
-  onAiChange,
-  profile,
-  onProfileChange,
-}: Props) {
+  pairing,
+  onRelink,
+  onDisconnect,
+}: {
+  config: BlockConfig;
+  onChange: (config: BlockConfig) => void;
+  pairing: Pairing | null;
+  onRelink: () => void;
+  onDisconnect: () => Promise<void>;
+}) {
   const [custom, setCustom] = useState("");
+  const [busy, setBusy] = useState(false);
 
   function togglePackage(packageName: string) {
     const has = config.blockedPackages.includes(packageName);
@@ -49,13 +44,24 @@ export function SettingsScreen({
     setCustom("");
   }
 
+  async function disconnect() {
+    if (!window.confirm("Disconnect the desktop? The plan and profile are removed, progress history is kept.")) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await onDisconnect();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-semibold">Deadline and blocking</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Android uses native blocking. Desktop and browser builds simulate block status. The
-          deadline and blocklist are stored locally.
+          Blocking runs only on a scheduled day whose task is not complete.
         </p>
 
         <label className="mt-4 flex min-h-12 items-center justify-between gap-3 rounded-xl bg-slate-50 px-4">
@@ -85,9 +91,7 @@ export function SettingsScreen({
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-semibold">Blocked apps</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Package names only. Nothing leaves this device.
-        </p>
+        <p className="mt-1 text-sm text-slate-600">Package names only. Nothing leaves this device.</p>
         <div className="mt-3 flex flex-col gap-2">
           {COMMON_APPS.map((app) => (
             <label
@@ -149,12 +153,42 @@ export function SettingsScreen({
         </div>
       </section>
 
-      <ProfilePanel
-        profile={profile}
-        aiSettings={aiSettings}
-        onProfileChange={onProfileChange}
-      />
-      <AiSettingsPanel aiSettings={aiSettings} onChange={onAiChange} />
+      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="text-lg font-semibold">Linked desktop</h2>
+        {pairing ? (
+          <p className="mt-2 break-all rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+            Device: {pairing.deviceId}
+            <br />
+            Key: {pairing.publicKey.slice(0, 24)}…
+            <br />
+            Linked: {new Date(pairing.pairedAt).toLocaleString()}
+          </p>
+        ) : (
+          <p className="mt-2 text-sm text-slate-600">No desktop linked.</p>
+        )}
+        <button
+          onClick={onRelink}
+          className="mt-3 min-h-11 w-full rounded-xl bg-slate-900 px-4 font-semibold text-white"
+        >
+          Link a new plan
+        </button>
+        <button
+          onClick={() => void disconnect()}
+          disabled={busy || !pairing}
+          className="mt-2 min-h-11 w-full rounded-xl border border-rose-300 px-4 font-semibold text-rose-700 disabled:opacity-50"
+        >
+          {busy ? "Disconnecting…" : "Disconnect desktop"}
+        </button>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="text-lg font-semibold">About</h2>
+        <p className="mt-1 text-sm text-slate-600">Skill Day 0.1.0</p>
+        <p className="mt-2 text-xs text-slate-500">
+          All plan, progress, and blocklist data stays on this device. Completion QRs are signed on
+          desktop and verified here.
+        </p>
+      </section>
     </div>
   );
 }

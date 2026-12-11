@@ -17,6 +17,10 @@ export function signCompletion(
   taskId: string,
   date: string,
   nonce: string,
+  score?: number,
+  scoreMax?: number,
 ): Promise<SignedComplete> {
-  return invoke<SignedComplete>("qr_sign", { request: { taskId, date, nonce } });
+  return invoke<SignedComplete>("qr_sign", {
+    request: { taskId, date, nonce, score, scoreMax },
+  });
 }
