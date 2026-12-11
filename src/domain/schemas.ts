@@ -72,6 +72,79 @@ export const dailyTaskSchema = z.object({
 });
 export type DailyTask = z.infer<typeof dailyTaskSchema>;
 
+export const plannedTaskSchema = dailyTaskSchema.omit({
+  deadlineISO: true,
+  status: true,
+  evaluationId: true,
+});
+export type PlannedTask = z.infer<typeof plannedTaskSchema>;
+
+export const planDaySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  index: z.number().int().min(0),
+  task: plannedTaskSchema,
+});
+export type PlanDay = z.infer<typeof planDaySchema>;
+
+export const learningPlanSchema = z.object({
+  id: z.string().min(1),
+  version: z.literal(1),
+  title: z.string().min(1),
+  createdAt: z.string().min(1),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  days: z.array(planDaySchema).min(1).max(31),
+  profileId: z.string().min(1),
+  generatedBy: z.enum(["api", "cli", "manual"]),
+  sourceProfileUpdatedAt: z.string().min(1),
+});
+export type LearningPlan = z.infer<typeof learningPlanSchema>;
+
+export const surveyAnswerSchema = z.object({
+  id: z.string().min(1),
+  question: z.string().min(1),
+  answer: z.string(),
+});
+export type SurveyAnswer = z.infer<typeof surveyAnswerSchema>;
+
+export const preferredFormatSchema = z.enum([
+  "video",
+  "article",
+  "project",
+  "exam",
+  "practice",
+]);
+export type PreferredFormat = z.infer<typeof preferredFormatSchema>;
+
+export const learnerProfileSchema = z.object({
+  id: z.string().min(1),
+  displayName: z.string().default(""),
+  goals: z.array(z.string()).default([]),
+  interests: z.array(z.string()).default([]),
+  currentLevel: z.string().default(""),
+  dailyMinutes: z.number().int().positive().default(60),
+  targetSkills: z.array(z.string()).default([]),
+  preferredFormats: z.array(preferredFormatSchema).default([]),
+  constraints: z.string().default(""),
+  motivation: z.string().default(""),
+  surveyResponses: z.array(surveyAnswerSchema).default([]),
+  agentBrief: z.string().default(""),
+  onboardingCompletedAt: z.string().optional(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().optional(),
+});
+export type LearnerProfile = z.infer<typeof learnerProfileSchema>;
+
+export const userProfileSchema = learnerProfileSchema;
+export type UserProfile = LearnerProfile;
+
+export const syncPackageSchema = z.object({
+  version: z.literal(1),
+  profile: learnerProfileSchema,
+  plan: learningPlanSchema,
+  issuedAt: z.number(),
+});
+export type SyncPackage = z.infer<typeof syncPackageSchema>;
+
 export const submissionSchema = z.object({
   id: z.string().min(1),
   taskId: z.string().min(1),
@@ -84,6 +157,7 @@ export type Submission = z.infer<typeof submissionSchema>;
 
 export const evaluationSchema = z.object({
   id: z.string().min(1),
+  taskId: z.string().optional(),
   submissionId: z.string().min(1),
   verdict: z.enum(["pass", "fail"]),
   score: z.number().min(0).max(100).optional(),
@@ -133,18 +207,7 @@ export type AiSettings = z.infer<typeof aiSettingsSchema>;
 
 export const pairingSchema = z.object({
   deviceId: z.string().min(1),
-  publicKeyPem: z.string().min(1),
+  publicKey: z.string().min(1),
   pairedAt: z.string().min(1),
 });
 export type Pairing = z.infer<typeof pairingSchema>;
-
-export const userProfileSchema = z.object({
-  id: z.string().min(1),
-  goals: z.array(z.string()),
-  interests: z.array(z.string()),
-  currentLevel: z.string(),
-  dailyMinutes: z.number().int().positive(),
-  targetSkills: z.array(z.string()),
-  createdAt: z.string().min(1),
-});
-export type UserProfile = z.infer<typeof userProfileSchema>;
