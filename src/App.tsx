@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { blockConfigSchema, dailyTaskSchema, progressSchema } from "./domain/schemas";
 import type { BlockConfig, DailyTask, Difficulty, Progress } from "./domain/schemas";
 import { emptyProgress, completeTask } from "./domain/xp";
+import { localDateISO } from "./domain/deadline";
 import { platform } from "./platform";
 import type { BlockerState } from "./platform/types";
 import { createSampleTask } from "./sampleTasks";
@@ -53,7 +54,8 @@ export default function App() {
         platform.storage.get(KEYS.deviceId),
       ]);
       if (cancelled) return;
-      setTask(parseOrDefault<DailyTask | null>(taskRaw, dailyTaskSchema.parse, null));
+      const loadedTask = parseOrDefault<DailyTask | null>(taskRaw, dailyTaskSchema.parse, null);
+      setTask(loadedTask?.date === localDateISO() ? loadedTask : null);
       setConfig(parseOrDefault<BlockConfig>(configRaw, blockConfigSchema.parse, DEFAULT_CONFIG));
       setProgress(parseOrDefault<Progress>(progressRaw, progressSchema.parse, emptyProgress()));
       const id = deviceRaw ?? crypto.randomUUID();

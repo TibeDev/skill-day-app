@@ -19,6 +19,7 @@ export const webStorage: StoragePort = {
 export const webBlocker: BlockerPort = {
   async apply(config: BlockConfig, taskComplete: boolean, deadlineISO?: string): Promise<BlockerState> {
     if (!config.enabled) return { status: "disabled", native: false };
+    if (!deadlineISO) return { status: "ok", native: false };
     const simulatedTask = {
       id: "simulated",
       date: "",
@@ -28,7 +29,7 @@ export const webBlocker: BlockerPort = {
       steps: [],
       resources: [],
       estMinutes: 1,
-      deadlineISO: deadlineISO ?? new Date().toISOString(),
+      deadlineISO,
       kind: "quick" as const,
       spec: { summary: "", checklist: [] },
       status: taskComplete ? ("passed" as const) : ("todo" as const),
