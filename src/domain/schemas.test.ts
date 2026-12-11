@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { blockConfigSchema, dailyTaskSchema, difficultySchema } from "./schemas";
+
+const task = {
+  id: "task-1",
+  date: "2026-12-11",
+  difficulty: "easy",
+  title: "Learn compound interest",
+  objectives: ["Explain compounding"],
+  steps: ["Read a primer", "Work an example"],
+  resources: [],
+  estMinutes: 45,
+  deadlineISO: "2026-12-11T19:00:00.000Z",
+  kind: "quick",
+  spec: { summary: "Quick lesson", checklist: ["Explain it back"] },
+  status: "todo",
+};
+
+describe("schemas", () => {
+  it("accepts a valid daily task", () => {
+    expect(dailyTaskSchema.parse(task).title).toBe("Learn compound interest");
+  });
+
+  it("rejects an unknown difficulty", () => {
+    expect(difficultySchema.safeParse("extreme").success).toBe(false);
+  });
+
+  it("rejects a malformed deadline time", () => {
+    const result = blockConfigSchema.safeParse({
+      enabled: true,
+      deadlineTime: "7pm",
+      blockedPackages: ["com.instagram.android"],
+    });
+    expect(result.success).toBe(false);
+  });
+});
