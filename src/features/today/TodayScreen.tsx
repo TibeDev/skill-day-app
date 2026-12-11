@@ -1,8 +1,16 @@
 import { useState } from "react";
-import type { BlockConfig, DailyTask, Difficulty, Progress } from "../../domain/schemas";
+import type {
+  AiSettings,
+  BlockConfig,
+  DailyTask,
+  Difficulty,
+  Progress,
+  UserProfile,
+} from "../../domain/schemas";
 import type { BlockerState } from "../../platform/types";
 import { formatCountdown } from "../../domain/deadline";
 import { DIFFICULTIES } from "../../sampleTasks";
+import { AiTaskPanel } from "./AiTaskPanel";
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   easy: "Easy",
@@ -25,6 +33,9 @@ type Props = {
   onCreate: (difficulty: Difficulty) => void;
   onComplete: () => void;
   onClear: () => void;
+  aiSettings: AiSettings;
+  profile: UserProfile | null;
+  onGeneratedTask: (task: DailyTask) => void;
 };
 
 export function TodayScreen({
@@ -36,6 +47,9 @@ export function TodayScreen({
   onCreate,
   onComplete,
   onClear,
+  aiSettings,
+  profile,
+  onGeneratedTask,
 }: Props) {
   const [picking, setPicking] = useState(false);
 
@@ -61,7 +75,7 @@ export function TodayScreen({
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-semibold">Pick today's skill</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Sample tasks stand in for AI generation until Phase 2.
+            Quick offline sample tasks. No key or setup needed.
           </p>
           <div className="mt-4 flex flex-col gap-2">
             {DIFFICULTIES.map((difficulty) => (
@@ -78,6 +92,15 @@ export function TodayScreen({
             ))}
           </div>
         </section>
+      )}
+
+      {!task && (
+        <AiTaskPanel
+          profile={profile}
+          aiSettings={aiSettings}
+          config={config}
+          onCreated={onGeneratedTask}
+        />
       )}
 
       {task && (

@@ -1,6 +1,19 @@
 import { useEffect, useState } from "react";
-import { blockConfigSchema, dailyTaskSchema, progressSchema } from "./domain/schemas";
-import type { BlockConfig, DailyTask, Difficulty, Progress } from "./domain/schemas";
+import {
+  aiSettingsSchema,
+  blockConfigSchema,
+  dailyTaskSchema,
+  progressSchema,
+  userProfileSchema,
+} from "./domain/schemas";
+import type {
+  AiSettings,
+  BlockConfig,
+  DailyTask,
+  Difficulty,
+  Progress,
+  UserProfile,
+} from "./domain/schemas";
 import { emptyProgress, completeTask } from "./domain/xp";
 import { localDateISO } from "./domain/deadline";
 import { platform } from "./platform";
@@ -15,12 +28,21 @@ const KEYS = {
   config: "settings.blockConfig",
   progress: "progress",
   deviceId: "device.id",
+  ai: "settings.ai",
+  profile: "profile",
 };
 
 const DEFAULT_CONFIG: BlockConfig = {
   enabled: true,
   deadlineTime: "19:00",
   blockedPackages: ["com.instagram.android", "com.zhiliaoapp.musically"],
+};
+
+const DEFAULT_AI: AiSettings = {
+  mode: "api",
+  provider: "openai",
+  baseUrl: "https://api.openai.com/v1",
+  model: "gpt-4o-mini",
 };
 
 type Tab = "today" | "settings" | "pair";
@@ -41,23 +63,30 @@ export default function App() {
   const [config, setConfig] = useState<BlockConfig>(DEFAULT_CONFIG);
   const [progress, setProgress] = useState<Progress>(emptyProgress);
   const [deviceId, setDeviceId] = useState("");
+  const [aiSettings, setAiSettings] = useState<AiSettings>(DEFAULT_AI);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [blocker, setBlocker] = useState<BlockerState>({ status: "disabled", native: false });
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [taskRaw, configRaw, progressRaw, deviceRaw] = await Promise.all([
-        platform.storage.get(KEYS.task),
-        platform.storage.get(KEYS.config),
-        platform.storage.get(KEYS.progress),
-        platform.storage.get(KEYS.deviceId),
-      ]);
+      const [taskRaw, configRaw, progressRaw, deviceRaw, aiRaw, profileRaw] =
+        await Promise.all([
+          platform.storage.get(KEYS.task),
+          platform.storage.get(KEYS.config),
+          platform.storage.get(KEYS.progress),
+          platform.storage.get(KEYS.deviceId),
+          platform.storage.get(KEYS.ai),
+          platform.storage.get(KEYS.profile),
+        ]);
       if (cancelled) return;
       const loadedTask = parseOrDefault<DailyTask | null>(taskRaw, dailyTaskSchema.parse, null);
       setTask(loadedTask?.date === localDateISO() ? loadedTask : null);
       setConfig(parseOrDefault<BlockConfig>(configRaw, blockConfigSchema.parse, DEFAULT_CONFIG));
       setProgress(parseOrDefault<Progress>(progressRaw, progressSchema.parse, emptyProgress()));
+      setAiSettings(parseOrDefault<AiSettings>(aiRaw, aiSettingsSchema.parse, DEFAULT_AI));
+      setProfile(parseOrDefault<UserProfile | null>(profileRaw, userProfileSchema.parse, null));
       const id = deviceRaw ?? crypto.randomUUID();
       setDeviceId(id);
       if (!deviceRaw) await platform.storage.set(KEYS.deviceId, id);
@@ -77,6 +106,16 @@ export default function App() {
     if (!ready) return;
     void platform.storage.set(KEYS.config, JSON.stringify(config));
   }, [config, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void platform.storage.set(KEYS.ai, JSON.stringify(aiSettings));
+  }, [aiSettings, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void platform.storage.set(KEYS.profile, JSON.stringify(profile));
+  }, [profile, ready]);
 
   useEffect(() => {
     if (!ready) return;
@@ -141,9 +180,19 @@ export default function App() {
             onCreate={createTask}
             onComplete={completeTodayTask}
             onClear={() => setTask(null)}
+            aiSettings={aiSettings}
+            profile={profile}
+            onGeneratedTask={setTask}
           />
         ) : tab === "settings" ? (
-          <SettingsScreen config={config} onChange={setConfig} />
+          <SettingsScreen
+            config={config}
+            onChange={setConfig}
+            aiSettings={aiSettings}
+            onAiChange={setAiSettings}
+            profile={profile}
+            onProfileChange={setProfile}
+          />
         ) : (
           <PairScreen deviceId={deviceId} />
         )}

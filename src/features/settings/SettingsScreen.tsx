@@ -1,5 +1,7 @@
 import { useState } from "react";
-import type { BlockConfig } from "../../domain/schemas";
+import type { AiSettings, BlockConfig, UserProfile } from "../../domain/schemas";
+import { AiSettingsPanel } from "./AiSettingsPanel";
+import { ProfilePanel } from "./ProfilePanel";
 
 export const COMMON_APPS = [
   { package: "com.instagram.android", label: "Instagram" },
@@ -13,9 +15,20 @@ export const COMMON_APPS = [
 type Props = {
   config: BlockConfig;
   onChange: (config: BlockConfig) => void;
+  aiSettings: AiSettings;
+  onAiChange: (settings: AiSettings) => void;
+  profile: UserProfile | null;
+  onProfileChange: (profile: UserProfile) => void;
 };
 
-export function SettingsScreen({ config, onChange }: Props) {
+export function SettingsScreen({
+  config,
+  onChange,
+  aiSettings,
+  onAiChange,
+  profile,
+  onProfileChange,
+}: Props) {
   const [custom, setCustom] = useState("");
 
   function togglePackage(packageName: string) {
@@ -131,6 +144,13 @@ export function SettingsScreen({ config, onChange }: Props) {
           </button>
         </div>
       </section>
+
+      <ProfilePanel
+        profile={profile}
+        aiSettings={aiSettings}
+        onProfileChange={onProfileChange}
+      />
+      <AiSettingsPanel aiSettings={aiSettings} onChange={onAiChange} />
     </div>
   );
 }

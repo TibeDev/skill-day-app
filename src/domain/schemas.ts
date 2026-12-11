@@ -120,6 +120,7 @@ export type Progress = z.infer<typeof progressSchema>;
 
 export const aiSettingsSchema = z.object({
   mode: z.enum(["api", "acp", "manual"]),
+  provider: z.string().optional(),
   baseUrl: z.string().optional(),
   model: z.string().optional(),
   acpCommand: z.string().optional(),
