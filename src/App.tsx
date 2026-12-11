@@ -43,6 +43,8 @@ const DEFAULT_AI: AiSettings = {
   provider: "openai",
   baseUrl: "https://api.openai.com/v1",
   model: "gpt-4o-mini",
+  acpCommand: "opencode",
+  acpArgs: ["run"],
 };
 
 type Tab = "today" | "settings" | "pair";

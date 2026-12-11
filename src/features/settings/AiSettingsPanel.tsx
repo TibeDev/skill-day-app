@@ -92,92 +92,135 @@ export function AiSettingsPanel({ aiSettings, onChange }: Props) {
           className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base"
         >
           <option value="api">API key (desktop)</option>
+          <option value="acp">Local CLI agent (desktop)</option>
           <option value="manual">Manual paste (anywhere)</option>
-          <option value="acp">ACP agent (later)</option>
         </select>
       </label>
 
-      <label className="mt-3 block text-sm font-medium text-slate-700">
-        Provider
-        <select
-          value={providerId}
-          onChange={(event) => pickProvider(event.target.value)}
-          className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base"
-        >
-          {PROVIDER_PRESETS.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      {aiSettings.mode === "api" && (
+        <>
+          <label className="mt-3 block text-sm font-medium text-slate-700">
+            Provider
+            <select
+              value={providerId}
+              onChange={(event) => pickProvider(event.target.value)}
+              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base"
+            >
+              {PROVIDER_PRESETS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
 
-      <label className="mt-3 block text-sm font-medium text-slate-700">
-        Base URL
-        <input
-          value={aiSettings.baseUrl ?? ""}
-          onChange={(event) => onChange({ ...aiSettings, baseUrl: event.target.value })}
-          placeholder="https://api.openai.com/v1"
-          className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
-        />
-      </label>
-
-      <label className="mt-3 block text-sm font-medium text-slate-700">
-        Model
-        <input
-          value={aiSettings.model ?? ""}
-          onChange={(event) => onChange({ ...aiSettings, model: event.target.value })}
-          placeholder="gpt-4o-mini"
-          className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
-        />
-      </label>
-
-      {platform.kind === "tauri" && needsKey && (
-        <div className="mt-4 border-t border-slate-200 pt-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-800">API key</h3>
-            <span className="text-xs font-medium text-slate-500">
-              {keyStatus === "saved"
-                ? "Saved in keychain"
-                : keyStatus === "missing"
-                  ? "No key saved"
-                  : "Checking…"}
-            </span>
-          </div>
-          <div className="mt-2 flex gap-2">
+          <label className="mt-3 block text-sm font-medium text-slate-700">
+            Base URL
             <input
-              type="password"
-              value={keyInput}
-              onChange={(event) => setKeyInput(event.target.value)}
-              placeholder="Paste API key"
-              className="min-h-11 flex-1 rounded-xl border border-slate-300 px-3 text-base"
+              value={aiSettings.baseUrl ?? ""}
+              onChange={(event) => onChange({ ...aiSettings, baseUrl: event.target.value })}
+              placeholder="https://api.openai.com/v1"
+              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
             />
-            <button
-              onClick={saveKey}
-              disabled={keyBusy || !keyInput.trim()}
-              className="min-h-11 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-50"
-            >
-              Save
-            </button>
-          </div>
-          {keyStatus === "saved" && (
-            <button
-              onClick={removeKey}
-              disabled={keyBusy}
-              className="mt-2 text-sm font-medium text-rose-700"
-            >
-              Remove saved key
-            </button>
+          </label>
+
+          <label className="mt-3 block text-sm font-medium text-slate-700">
+            Model
+            <input
+              value={aiSettings.model ?? ""}
+              onChange={(event) => onChange({ ...aiSettings, model: event.target.value })}
+              placeholder="gpt-4o-mini"
+              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
+            />
+          </label>
+
+          {platform.kind === "tauri" && needsKey && (
+            <div className="mt-4 border-t border-slate-200 pt-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-800">API key</h3>
+                <span className="text-xs font-medium text-slate-500">
+                  {keyStatus === "saved"
+                    ? "Saved in keychain"
+                    : keyStatus === "missing"
+                      ? "No key saved"
+                      : "Checking…"}
+                </span>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <input
+                  type="password"
+                  value={keyInput}
+                  onChange={(event) => setKeyInput(event.target.value)}
+                  placeholder="Paste API key"
+                  className="min-h-11 flex-1 rounded-xl border border-slate-300 px-3 text-base"
+                />
+                <button
+                  onClick={saveKey}
+                  disabled={keyBusy || !keyInput.trim()}
+                  className="min-h-11 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-50"
+                >
+                  Save
+                </button>
+              </div>
+              {keyStatus === "saved" && (
+                <button
+                  onClick={removeKey}
+                  disabled={keyBusy}
+                  className="mt-2 text-sm font-medium text-rose-700"
+                >
+                  Remove saved key
+                </button>
+              )}
+              {keyError && <p className="mt-2 text-sm text-rose-700">{keyError}</p>}
+            </div>
           )}
-          {keyError && <p className="mt-2 text-sm text-rose-700">{keyError}</p>}
+        </>
+      )}
+
+      {aiSettings.mode === "acp" && (
+        <div className="mt-4 border-t border-slate-200 pt-4">
+          <label className="block text-sm font-medium text-slate-700">
+            Command
+            <input
+              value={aiSettings.acpCommand ?? ""}
+              onChange={(event) => onChange({ ...aiSettings, acpCommand: event.target.value })}
+              placeholder="opencode"
+              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
+            />
+          </label>
+          <label className="mt-3 block text-sm font-medium text-slate-700">
+            Arguments
+            <input
+              value={(aiSettings.acpArgs ?? []).join(" ")}
+              onChange={(event) =>
+                onChange({
+                  ...aiSettings,
+                  acpArgs: event.target.value.split(/\s+/).filter(Boolean),
+                })
+              }
+              placeholder="run"
+              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
+            />
+          </label>
+          <p className="mt-2 text-xs text-slate-500">
+            The prompt is appended as the last argument. Runs in a temp folder with a 180s timeout.
+            Examples: opencode / run; claude / -p; codex / exec.
+          </p>
         </div>
       )}
 
-      {platform.kind !== "tauri" && (
+      {aiSettings.mode === "manual" && (
         <p className="mt-4 text-sm text-slate-600">
-          API calls run in the desktop app only. Use manual paste here.
+          Copy a generated prompt into any chat model, then paste its JSON reply back.
         </p>
       )}
+
+      {platform.kind !== "tauri" && aiSettings.mode !== "manual" && (
+        <p className="mt-4 text-sm text-slate-600">
+          API and CLI calls run in the desktop app only. Use manual paste here.
+        </p>
+      )}
+
     </section>
   );
 }

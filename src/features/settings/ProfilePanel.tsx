@@ -1,12 +1,7 @@
 import { useState } from "react";
 import { userProfileSchema } from "../../domain/schemas";
 import type { AiSettings, UserProfile } from "../../domain/schemas";
-import {
-  createTauriProvider,
-  isApiConfigured,
-  summarizeProfile,
-} from "../../ai";
-import { platform } from "../../platform";
+import { selectProvider, summarizeProfile } from "../../ai";
 
 function splitList(value: string): string[] {
   return value
@@ -32,10 +27,7 @@ export function ProfilePanel({ profile, aiSettings, onProfileChange }: Props) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const apiReady =
-    platform.kind === "tauri" &&
-    aiSettings.mode === "api" &&
-    isApiConfigured(aiSettings);
+  const provider = selectProvider(aiSettings);
 
   function save() {
     setError("");
@@ -64,13 +56,13 @@ export function ProfilePanel({ profile, aiSettings, onProfileChange }: Props) {
       setError("Write a few notes before summarizing.");
       return;
     }
-    if (!apiReady) {
-      setError("AI summary needs desktop API mode with a provider configured.");
+    if (!provider) {
+      setError("AI summary needs desktop API or local CLI configured in Settings.");
       return;
     }
     setBusy(true);
     try {
-      const summary = await summarizeProfile(createTauriProvider(aiSettings), notes);
+      const summary = await summarizeProfile(provider, notes);
       setGoals(summary.goals.join(", "));
       setInterests(summary.interests.join(", "));
       setTargetSkills(summary.targetSkills.join(", "));
@@ -167,9 +159,9 @@ export function ProfilePanel({ profile, aiSettings, onProfileChange }: Props) {
         >
           {busy ? "Summarizing…" : "Fill profile from notes"}
         </button>
-        {!apiReady && (
+        {!provider && (
           <p className="mt-2 text-xs text-slate-500">
-            Needs desktop API mode. Fill the fields by hand otherwise.
+            Needs desktop API or local CLI. Fill the fields by hand otherwise.
           </p>
         )}
       </div>

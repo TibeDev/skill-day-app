@@ -2,12 +2,11 @@ import { useState } from "react";
 import type { AiSettings, BlockConfig, Difficulty, UserProfile } from "../../domain/schemas";
 import type { TaskKind } from "../../ai";
 import {
-  createTauriProvider,
   generateTask,
-  isApiConfigured,
   materializeTask,
   parseTaskResponse,
   buildTaskPrompt,
+  selectProvider,
 } from "../../ai";
 import { platform } from "../../platform";
 
@@ -40,10 +39,7 @@ export function AiTaskPanel({ profile, aiSettings, config, onCreated }: Props) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const apiReady =
-    platform.kind === "tauri" &&
-    aiSettings.mode === "api" &&
-    isApiConfigured(aiSettings);
+  const provider = selectProvider(aiSettings);
 
   function pickDifficulty(next: Difficulty) {
     setDifficulty(next);
@@ -73,18 +69,18 @@ export function AiTaskPanel({ profile, aiSettings, config, onCreated }: Props) {
     }
     setError("");
     setNotice("");
-    if (!apiReady) {
+    if (!provider) {
       showManualPrompt();
       if (platform.kind !== "tauri") {
         setNotice("API mode needs the desktop app. Manual paste works everywhere.");
-      } else if (aiSettings.mode === "api") {
-        setNotice("Add a provider URL, model, and key in Settings, or use manual paste.");
+      } else {
+        setNotice("Finish the AI setup in Settings, or use manual paste.");
       }
       return;
     }
     setBusy(true);
     try {
-      const generated = await generateTask(createTauriProvider(aiSettings), {
+      const generated = await generateTask(provider, {
         profile,
         difficulty,
         kind,
@@ -125,9 +121,11 @@ export function AiTaskPanel({ profile, aiSettings, config, onCreated }: Props) {
     <section className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5">
       <h2 className="text-lg font-semibold">Generate with AI</h2>
       <p className="mt-1 text-sm text-slate-600">
-        {apiReady
-          ? "Uses your provider and key stored on this device."
-          : "Desktop API or manual paste. No key needed for manual mode."}
+        {provider
+          ? aiSettings.mode === "acp"
+            ? "Uses your local CLI login. No API key stored."
+            : "Uses your provider and key stored on this device."
+          : "Desktop API, local CLI, or manual paste. Manual needs no key."}
       </p>
 
       {!profile && (
@@ -178,7 +176,7 @@ export function AiTaskPanel({ profile, aiSettings, config, onCreated }: Props) {
           disabled={busy || !profile}
           className="min-h-12 rounded-xl bg-indigo-600 px-4 font-semibold text-white disabled:opacity-50"
         >
-          {busy ? "Generating…" : apiReady ? "Generate with AI" : "Get manual prompt"}
+          {busy ? "Generating…" : provider ? "Generate with AI" : "Get manual prompt"}
         </button>
         <button
           onClick={showManualPrompt}
