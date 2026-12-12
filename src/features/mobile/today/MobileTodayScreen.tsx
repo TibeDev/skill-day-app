@@ -25,6 +25,7 @@ export function MobileTodayScreen({
   progress,
   config,
   blocker,
+  error,
   now,
   onChoose,
   onCompleteDirect,
@@ -36,6 +37,7 @@ export function MobileTodayScreen({
   progress: Progress;
   config: BlockConfig;
   blocker: BlockerState;
+  error: string;
   now: Date;
   onChoose: (taskId: string) => void;
   onCompleteDirect: () => void;
@@ -64,9 +66,8 @@ export function MobileTodayScreen({
   const todayISO = localDateISO(now);
   const beforeStart = todayISO < plan.startDate;
   const afterEnd = todayISO > (lastDay?.date ?? plan.startDate);
-  const todayDay = plan.days.find((day) => day.date === todayISO) ?? null;
   const complete = task?.status === "passed";
-  const choosing = options.length > 0 && !task;
+  const choosing = options.length > 1 && !task;
   const blocking = blocker.status === "blocking";
   const usedMinutes = blocker.screenTimeMinutes ?? 0;
   const limitMinutes = blocker.screenTimeLimitMinutes ?? config.screenTimeLimitMinutes;
@@ -74,7 +75,6 @@ export function MobileTodayScreen({
     .filter((day) => day.date < todayISO && planDayStatus(day, progress, todayISO) === "done")
     .slice(-3);
   const futureDays = plan.days.filter((day) => day.date > todayISO).slice(0, 4);
-  const choiceTasks = todayDay && todayDay.tasks.length > 1 ? todayDay.tasks : [];
   const openPastDay = openPastDate
     ? (plan.days.find((day) => day.date === openPastDate) ?? null)
     : null;
@@ -119,6 +119,18 @@ export function MobileTodayScreen({
         </div>
       </section>
 
+      {error && (
+        <p className="banner banner-incorrect p-3 text-[15px] font-semibold" role="alert">
+          {error}
+        </p>
+      )}
+
+      {blocker.status === "error" && (
+        <p className="banner banner-incorrect p-3 text-[15px] font-semibold" role="alert">
+          App blocking is unavailable right now. Your task is still saved.
+        </p>
+      )}
+
       {beforeStart && (
         <section className="card">
           <h3 className="text-[17px] font-semibold text-heading">Not started yet</h3>
@@ -147,13 +159,13 @@ export function MobileTodayScreen({
         </section>
       )}
 
-      {choiceTasks.length > 1 && !complete && (
+      {options.length > 1 && !complete && (
         <section className="flex flex-col gap-3">
           <div>
             <h2 className="font-display text-[22px] font-bold text-heading">Choose today's task</h2>
             <p className="mt-1 text-[15px] text-muted">Pick one. You only need to do one today.</p>
           </div>
-          {choiceTasks.map((option) => {
+          {options.map((option) => {
             const selected = task?.id === option.id;
             return (
               <button

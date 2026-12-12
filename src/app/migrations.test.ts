@@ -30,15 +30,22 @@ const legacyProfile = {
 };
 
 describe("storage migration", () => {
-  it("normalizes a legacy profile and keeps its fields", async () => {
+  it("normalizes a legacy profile and drops retired fields", async () => {
     const storage = memoryStorage({ [STORAGE_KEYS.profile]: JSON.stringify(legacyProfile) });
     await migrateStorage(storage);
     const profile = JSON.parse(storage.values.get(STORAGE_KEYS.profile) ?? "{}");
-    expect(profile.goals).toEqual(["Learn CSS"]);
+    expect(profile.goals).toBeUndefined();
     expect(profile.displayName).toBe("");
     expect(profile.surveyResponses).toEqual([]);
     expect(profile.onboardingCompletedAt).toBeUndefined();
     expect(storage.values.get(STORAGE_KEYS.schemaVersion)).toBe(STORAGE_VERSION);
+  });
+
+  it("does not advance the version when the profile cannot be parsed", async () => {
+    const storage = memoryStorage({ [STORAGE_KEYS.profile]: "not json" });
+    await migrateStorage(storage);
+    expect(storage.values.get(STORAGE_KEYS.schemaVersion)).toBeUndefined();
+    expect(storage.values.get(STORAGE_KEYS.profile)).toBe("not json");
   });
 
   it("normalizes progress", async () => {

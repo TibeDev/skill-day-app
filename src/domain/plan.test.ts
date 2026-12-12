@@ -24,18 +24,10 @@ import { deadlineFor } from "./deadline";
 const profile: LearnerProfile = {
   id: "profile-1",
   displayName: "Alex",
-  goals: ["Build a site"],
-  interests: ["Web"],
-  currentLevel: "beginner",
   dailyMinutes: 60,
   targetSkills: ["HTML"],
-  existingSkills: [],
   skillLevels: [{ name: "HTML", level: "Beginner", focus: "" }],
   desiredOutcome: "",
-  specificFocus: "",
-  pastAttempts: "",
-  pace: "",
-  scheduleNote: "",
   preferredFormats: ["project"],
   constraints: "",
   motivation: "",
@@ -48,31 +40,39 @@ const profile: LearnerProfile = {
 };
 
 function task(date: string, id = `task-${date}`, kind: PlannedTask["kind"] = "quick"): PlannedTask {
-  return {
+  const base = {
     id,
     date,
-    difficulty: "easy",
+    difficulty: "easy" as const,
     title: `Task ${date}`,
     objectives: ["Learn one thing"],
     steps: ["Read", "Practice"],
     resources: [],
     estMinutes: 45,
+  };
+  if (kind === "quick") {
+    return { ...base, kind, spec: { summary: "Short", checklist: ["Do it"] } };
+  }
+  if (kind === "project") {
+    return {
+      ...base,
+      kind,
+      spec: {
+        brief: "Build it",
+        deliverables: ["A file"],
+        requirements: ["It works"],
+        rubric: ["Works"],
+      },
+    };
+  }
+  return {
+    ...base,
     kind,
-    spec:
-      kind === "quick"
-        ? { summary: "Short", checklist: ["Do it"] }
-        : kind === "project"
-          ? {
-              brief: "Build it",
-              deliverables: ["A file"],
-              requirements: ["It works"],
-              rubric: ["Works"],
-            }
-          : {
-              topic: "Basics",
-              passScore: 70,
-              questions: [{ id: "q1", kind: "short", prompt: "Explain it", answerKey: "Because" }],
-            },
+    spec: {
+      topic: "Basics",
+      passScore: 70,
+      questions: [{ id: "q1", kind: "short", prompt: "Explain it", answerKey: "Because" }],
+    },
   };
 }
 

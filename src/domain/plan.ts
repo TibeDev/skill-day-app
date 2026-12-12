@@ -37,7 +37,6 @@ export function validateLearningPlan(plan: LearningPlan): string[] {
       if (task.date !== day.date) issues.push(`Day ${index + 1} option date does not match its day.`);
       if (seenIds.has(task.id)) issues.push(`Duplicate task id ${task.id}.`);
       seenIds.add(task.id);
-      if (!specMatchesKind(task)) issues.push(`Day ${index + 1} task kind does not match its spec.`);
     });
   });
   if (plan.profileId.length === 0) issues.push("Plan has no profile id.");
@@ -51,16 +50,6 @@ export function parseLearningPlan(value: unknown): LearningPlan {
   return plan;
 }
 
-export function specsMatchKind(task: PlannedTask): boolean {
-  return specMatchesKind(task);
-}
-
-function specMatchesKind(task: PlannedTask): boolean {
-  if (task.kind === "quick") return "summary" in task.spec && "checklist" in task.spec;
-  if (task.kind === "project") return "brief" in task.spec && "requirements" in task.spec;
-  return "questions" in task.spec && "passScore" in task.spec;
-}
-
 export function assembleLearningPlan(input: {
   title: string;
   startDate: string;
@@ -68,6 +57,7 @@ export function assembleLearningPlan(input: {
   sourceProfileUpdatedAt: string;
   generatedBy: LearningPlan["generatedBy"];
   days: { date: string; tasks: PlannedTask[] }[];
+  expectedDays?: number;
 }): LearningPlan {
   const plan: LearningPlan = {
     id: crypto.randomUUID(),
@@ -85,6 +75,9 @@ export function assembleLearningPlan(input: {
     sourceProfileUpdatedAt: input.sourceProfileUpdatedAt,
   };
   const issues = validateLearningPlan(plan);
+  if (input.expectedDays !== undefined && plan.days.length !== input.expectedDays) {
+    issues.push(`Plan must contain exactly ${input.expectedDays} days.`);
+  }
   if (issues.length > 0) throw new Error(issues[0]);
   return plan;
 }

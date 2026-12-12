@@ -9,8 +9,9 @@ export interface StoragePort {
 }
 
 export type BlockerState = {
-  status: "ok" | "blocking" | "disabled";
+  status: "ok" | "blocking" | "disabled" | "error";
   native: boolean;
+  mechanism: "deadline" | "screen-time";
   screenTimeMinutes?: number;
   screenTimeLimitMinutes?: number;
 };
@@ -24,14 +25,16 @@ export type BlockerPermissions = {
 
 export type BlockerSettingsTarget = "usage" | "overlay" | "notifications";
 
+export type BlockerApplyInput = {
+  config: BlockConfig;
+  taskComplete: boolean;
+  deadlineISO?: string;
+  taskTitle?: string;
+  taskDate?: string;
+};
+
 export interface BlockerPort {
-  apply(
-    config: BlockConfig,
-    taskComplete: boolean,
-    deadlineISO?: string,
-    taskTitle?: string,
-    taskDate?: string,
-  ): Promise<BlockerState>;
+  apply(input: BlockerApplyInput): Promise<BlockerState>;
   permissions?(): Promise<BlockerPermissions>;
   openSettings?(target: BlockerSettingsTarget): Promise<void>;
 }

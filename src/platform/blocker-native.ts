@@ -21,9 +21,7 @@ export interface BlockerNativePlugin {
   startMonitoring(): Promise<NativeBlockerStatus>;
   stopMonitoring(): Promise<NativeBlockerStatus>;
   getStatus(): Promise<NativeBlockerStatus>;
-  isTaskCompleteToday(): Promise<{ complete: boolean }>;
   openSettings(options: { target: BlockerSettingsTarget }): Promise<void>;
-  openApp(): Promise<void>;
 }
 
 export const BlockerNative = registerPlugin<BlockerNativePlugin>("Blocker");

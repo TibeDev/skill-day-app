@@ -72,13 +72,6 @@ public class BlockerPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void isTaskCompleteToday(PluginCall call) {
-        JSObject result = new JSObject();
-        result.put("complete", BlockGate.taskCompleteToday(getContext()));
-        call.resolve(result);
-    }
-
-    @PluginMethod
     public void openSettings(PluginCall call) {
         String target = call.getString("target", "usage");
         Intent intent;
@@ -93,14 +86,6 @@ public class BlockerPlugin extends Plugin {
             intent = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(intent);
-        call.resolve();
-    }
-
-    @PluginMethod
-    public void openApp(PluginCall call) {
-        Intent intent = new Intent(getContext(), MainActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         getContext().startActivity(intent);
         call.resolve();
     }

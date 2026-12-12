@@ -48,15 +48,15 @@ export const examSpecSchema = z.object({
 });
 export type ExamSpec = z.infer<typeof examSpecSchema>;
 
-export const taskSpecSchema = z.union([
-  quickSpecSchema,
-  projectSpecSchema,
-  examSpecSchema,
-]);
-export type TaskSpec = z.infer<typeof taskSpecSchema>;
+function taskVariants<T extends z.ZodRawShape>(fields: T) {
+  return [
+    z.object({ ...fields, kind: z.literal("quick"), spec: quickSpecSchema }),
+    z.object({ ...fields, kind: z.literal("project"), spec: projectSpecSchema }),
+    z.object({ ...fields, kind: z.literal("exam"), spec: examSpecSchema }),
+  ] as const;
+}
 
-export const dailyTaskSchema = z.object({
-  id: z.string().min(1),
+const plannedTaskFields = {
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   difficulty: difficultySchema,
   title: z.string().min(1),
@@ -64,20 +64,30 @@ export const dailyTaskSchema = z.object({
   steps: z.array(z.string().min(1)).min(1),
   resources: z.array(resourceSchema),
   estMinutes: z.number().int().positive(),
-  deadlineISO: z.string().min(1),
-  kind: z.enum(["project", "exam", "quick"]),
-  spec: taskSpecSchema,
-  status: taskStatusSchema,
-  evaluationId: z.string().optional(),
-});
-export type DailyTask = z.infer<typeof dailyTaskSchema>;
+};
 
-export const plannedTaskSchema = dailyTaskSchema.omit({
-  deadlineISO: true,
-  status: true,
-  evaluationId: true,
-});
+export const plannedTaskInputSchema = z.discriminatedUnion(
+  "kind",
+  taskVariants(plannedTaskFields),
+);
+
+export const plannedTaskSchema = z.discriminatedUnion(
+  "kind",
+  taskVariants({ id: z.string().min(1), ...plannedTaskFields }),
+);
 export type PlannedTask = z.infer<typeof plannedTaskSchema>;
+export type PlannedTaskInput = z.infer<typeof plannedTaskInputSchema>;
+
+export const dailyTaskSchema = z.discriminatedUnion(
+  "kind",
+  taskVariants({
+    id: z.string().min(1),
+    ...plannedTaskFields,
+    deadlineISO: z.string().min(1),
+    status: taskStatusSchema,
+  }),
+);
+export type DailyTask = z.infer<typeof dailyTaskSchema>;
 
 const planDayDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const planDayIndex = z.number().int().min(0);
@@ -130,20 +140,12 @@ export type PreferredFormat = z.infer<typeof preferredFormatSchema>;
 export const learnerProfileSchema = z.object({
   id: z.string().min(1),
   displayName: z.string().default(""),
-  goals: z.array(z.string()).default([]),
-  interests: z.array(z.string()).default([]),
-  currentLevel: z.string().default(""),
   dailyMinutes: z.number().int().positive().default(60),
   targetSkills: z.array(z.string()).default([]),
-  existingSkills: z.array(z.object({ name: z.string(), level: z.string() })).default([]),
   skillLevels: z
     .array(z.object({ name: z.string(), level: z.string(), focus: z.string().default("") }))
     .default([]),
   desiredOutcome: z.string().default(""),
-  specificFocus: z.string().default(""),
-  pastAttempts: z.string().default(""),
-  pace: z.string().default(""),
-  scheduleNote: z.string().default(""),
   preferredFormats: z.array(preferredFormatSchema).default([]),
   constraints: z.string().default(""),
   motivation: z.string().default(""),
@@ -155,33 +157,6 @@ export const learnerProfileSchema = z.object({
   updatedAt: z.string().optional(),
 });
 export type LearnerProfile = z.infer<typeof learnerProfileSchema>;
-
-export const userProfileSchema = learnerProfileSchema;
-export type UserProfile = LearnerProfile;
-
-export const submissionSchema = z.object({
-  id: z.string().min(1),
-  taskId: z.string().min(1),
-  kind: z.enum(["text", "files", "images"]),
-  text: z.string().optional(),
-  fileRefs: z.array(z.string()),
-  submittedAt: z.string().min(1),
-});
-export type Submission = z.infer<typeof submissionSchema>;
-
-export const evaluationSchema = z.object({
-  id: z.string().min(1),
-  taskId: z.string().optional(),
-  submissionId: z.string().min(1),
-  verdict: z.enum(["pass", "fail"]),
-  score: z.number().min(0).max(100).optional(),
-  feedback: z.string(),
-  metRequirements: z.array(z.string()),
-  gaps: z.array(z.string()),
-  rawResponse: z.string(),
-  provider: z.string().min(1),
-});
-export type Evaluation = z.infer<typeof evaluationSchema>;
 
 export const blockConfigSchema = z.object({
   enabled: z.boolean(),

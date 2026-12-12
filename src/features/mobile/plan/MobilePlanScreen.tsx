@@ -16,9 +16,11 @@ const STATUS_LABEL: Record<string, string> = {
 export function MobilePlanScreen({
   plan,
   progress,
+  deadlineTime,
 }: {
   plan: LearningPlan;
   progress: Progress;
+  deadlineTime: string;
 }) {
   const today = localDateISO();
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -76,7 +78,7 @@ export function MobilePlanScreen({
               {open && (
                 <div className="flex flex-col gap-2 pb-3">
                   {day.tasks.map((item) => (
-                    <TaskDetails key={item.id} task={materializeTask(item, progress, "23:59")} />
+                    <TaskDetails key={item.id} task={materializeTask(item, progress, deadlineTime)} />
                   ))}
                 </div>
               )}

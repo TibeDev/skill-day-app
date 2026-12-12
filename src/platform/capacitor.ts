@@ -1,7 +1,6 @@
 import { Preferences } from "@capacitor/preferences";
 import { Clipboard } from "@capacitor/clipboard";
 import type { BlockerPort, ClipboardPort, Platform, StoragePort } from "./types";
-import { webBlocker } from "./web-mock";
 import { BlockerNative } from "./blocker-native";
 
 const storage: StoragePort = {
@@ -18,7 +17,7 @@ const storage: StoragePort = {
 };
 
 export const capacitorBlocker: BlockerPort = {
-  async apply(config, taskComplete, deadlineISO, taskTitle, taskDate) {
+  async apply({ config, taskComplete, deadlineISO, taskTitle, taskDate }) {
     try {
       const hasTask = Boolean(deadlineISO && taskDate);
       await BlockerNative.setConfig({
@@ -38,12 +37,15 @@ export const capacitorBlocker: BlockerPort = {
       return {
         status: status.blocked ? "blocking" : config.enabled && hasTask ? "ok" : "disabled",
         native: true,
+        mechanism: "screen-time",
         screenTimeMinutes: status.screenTimeMinutes,
         screenTimeLimitMinutes: status.screenTimeLimitMinutes,
       };
     } catch {
-      const state = await webBlocker.apply(config, taskComplete, deadlineISO);
-      return { ...state, native: false };
+      try {
+        await BlockerNative.stopMonitoring();
+      } catch {}
+      return { status: "error", native: true, mechanism: "screen-time" };
     }
   },
   async permissions() {

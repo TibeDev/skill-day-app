@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { parseManualPlan } from "./generate";
 import { buildManualPlanPrompt } from "./prompts";
 import { learnerProfileSchema } from "../domain/schemas";
+import type { PlannedTask } from "../domain/schemas";
+import { assembleLearningPlan } from "../domain/plan";
 
 function outline(days: number, optionsPerDay = 1, startDate = "2026-12-11") {
   return {
@@ -22,27 +24,61 @@ function outline(days: number, optionsPerDay = 1, startDate = "2026-12-11") {
   };
 }
 
-function task(date: string, kind: "quick" | "project" | "exam" = "quick", title = `Task ${date}`) {
-  return {
+function task(
+  date: string,
+  kind: "quick" | "project" | "exam" = "quick",
+  title = `Task ${date}`,
+): PlannedTask {
+  const base = {
+    id: `${date}-${kind}-${title}`,
     date,
-    difficulty: "easy",
+    difficulty: "easy" as const,
     title,
     objectives: ["Learn one thing"],
     steps: ["Read", "Practice"],
     resources: [],
     estMinutes: 45,
-    kind,
-    spec:
-      kind === "quick"
-        ? { summary: "Short", checklist: ["Do it"] }
-        : kind === "project"
-          ? { brief: "Build it", deliverables: ["File"], requirements: ["Works"], rubric: ["Works"] }
-          : {
-              topic: "Basics",
-              passScore: 70,
-              questions: [{ id: "q1", kind: "short", prompt: "Explain", answerKey: "Because" }],
-            },
   };
+  if (kind === "quick") {
+    return { ...base, kind, spec: { summary: "Short", checklist: ["Do it"] } };
+  }
+  if (kind === "project") {
+    return {
+      ...base,
+      kind,
+      spec: {
+        brief: "Build it",
+        deliverables: ["File"],
+        requirements: ["Works"],
+        rubric: ["Works"],
+      },
+    };
+  }
+  return {
+    ...base,
+    kind,
+    spec: {
+      topic: "Basics",
+      passScore: 70,
+      questions: [{ id: "q1", kind: "short", prompt: "Explain", answerKey: "Because" }],
+    },
+  };
+}
+
+function assembleManual(
+  text: string,
+  input: { startDate: string; days: number; optionsPerDay: number },
+) {
+  const parsed = parseManualPlan(text, input);
+  return assembleLearningPlan({
+    title: parsed.title,
+    startDate: input.startDate,
+    profileId: "p1",
+    sourceProfileUpdatedAt: "2026-12-01T00:00:00.000Z",
+    generatedBy: "manual",
+    days: parsed.days,
+    expectedDays: input.days,
+  });
 }
 
 function manualPlan(days: number, optionsPerDay: number) {
@@ -74,7 +110,6 @@ describe("manual plan prompt", () => {
       desiredOutcome: "Speak at work",
       targetSkills: ["Spanish"],
       skillLevels: [{ name: "Spanish", level: "Beginner", focus: "Order food" }],
-      specificFocus: "Order food",
       motivation: "Trip next month",
       constraints: "No paid tools",
       preferredFormats: ["video", "article"],
@@ -103,49 +138,46 @@ describe("manual plan parsing", () => {
   it("parses a manual plan from a fenced json reply", () => {
     const parsed = parseManualPlan(
       "```json\n" + JSON.stringify(manualPlan(3, 1)) + "\n```",
-      { startDate: "2026-12-11", days: 3, optionsPerDay: 1 },
+      { optionsPerDay: 1 },
     );
     expect(parsed.title).toBe("Manual plan");
-    expect(parsed.tasks).toHaveLength(3);
-    expect(parsed.tasks[0].id).toEqual(expect.any(String));
+    expect(parsed.days.flatMap((day) => day.tasks)).toHaveLength(3);
+    expect(parsed.days[0].tasks[0].id).toEqual(expect.any(String));
   });
 
   it("parses a manual plan from an unfenced reply", () => {
     const parsed = parseManualPlan(JSON.stringify(manualPlan(2, 2)), {
-      startDate: "2026-12-11",
-      days: 2,
       optionsPerDay: 2,
     });
-    expect(parsed.tasks).toHaveLength(4);
+    expect(parsed.days.flatMap((day) => day.tasks)).toHaveLength(4);
   });
 
   it("rejects a manual plan with the wrong number of days", () => {
     expect(() =>
-      parseManualPlan(JSON.stringify(manualPlan(2, 1)), {
+      assembleManual(JSON.stringify(manualPlan(2, 1)), {
         startDate: "2026-12-11",
         days: 3,
         optionsPerDay: 1,
       }),
-    ).toThrow(/exactly/i);
+    ).toThrow(/exactly 3 days/i);
   });
 
   it("rejects a manual plan with the wrong dates", () => {
     const plan = manualPlan(3, 1);
     plan.days[0].date = "2026-12-30";
+    plan.days[0].tasks[0].date = "2026-12-30";
     expect(() =>
-      parseManualPlan(JSON.stringify(plan), {
+      assembleManual(JSON.stringify(plan), {
         startDate: "2026-12-11",
         days: 3,
         optionsPerDay: 1,
       }),
-    ).toThrow(/Expected date/);
+    ).toThrow(/Day 1/i);
   });
 
   it("rejects a manual plan with the wrong number of options", () => {
     expect(() =>
       parseManualPlan(JSON.stringify(manualPlan(2, 1)), {
-        startDate: "2026-12-11",
-        days: 2,
         optionsPerDay: 2,
       }),
     ).toThrow();

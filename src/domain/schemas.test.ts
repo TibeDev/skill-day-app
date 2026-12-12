@@ -16,6 +16,19 @@ const task = {
   status: "todo",
 };
 
+const projectSpec = {
+  brief: "Build it",
+  deliverables: ["A file"],
+  requirements: ["It works"],
+  rubric: ["Works"],
+};
+
+const examSpec = {
+  topic: "Basics",
+  passScore: 70,
+  questions: [{ id: "q1", kind: "short", prompt: "Explain it", answerKey: "Because" }],
+};
+
 describe("schemas", () => {
   it("accepts a valid daily task", () => {
     expect(dailyTaskSchema.parse(task).title).toBe("Learn compound interest");
@@ -23,6 +36,15 @@ describe("schemas", () => {
 
   it("rejects an unknown difficulty", () => {
     expect(difficultySchema.safeParse("extreme").success).toBe(false);
+  });
+
+  it("rejects a task whose spec does not match its kind", () => {
+    expect(
+      dailyTaskSchema.safeParse({ ...task, kind: "quick", spec: projectSpec }).success,
+    ).toBe(false);
+    expect(
+      dailyTaskSchema.safeParse({ ...task, kind: "project", spec: examSpec }).success,
+    ).toBe(false);
   });
 
   it("rejects a malformed deadline time", () => {
@@ -49,7 +71,6 @@ describe("schemas", () => {
       createdAt: "2026-12-01T00:00:00.000Z",
     });
     expect(result.skillLevels).toEqual([]);
-    expect(result.specificFocus).toBe("");
     expect(result.anythingElse).toBe("");
     expect(
       learnerProfileSchema.parse({

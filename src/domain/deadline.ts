@@ -16,7 +16,7 @@ export function isDeadlinePassed(deadlineISO: string, now = new Date()): boolean
 }
 
 export function shouldBlock(
-  task: DailyTask | null,
+  task: Pick<DailyTask, "status" | "deadlineISO"> | null,
   config: BlockConfig,
   now = new Date(),
 ): boolean {

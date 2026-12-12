@@ -2,8 +2,8 @@ import type { StoragePort } from "../platform/types";
 import { learnerProfileSchema, progressSchema } from "../domain/schemas";
 import { STORAGE_KEYS, STORAGE_VERSION } from "./storageKeys";
 
-function migrateProgress(raw: string | null): string | null {
-  if (!raw) return null;
+function migrateProgress(raw: string | null): { ok: boolean; value: string | null } {
+  if (!raw) return { ok: true, value: null };
   try {
     const value = JSON.parse(raw) as Record<string, unknown>;
     let completedTaskIds: string[] = [];
@@ -28,9 +28,11 @@ function migrateProgress(raw: string | null): string | null {
         typeof value.lastCompletedDate === "string" ? value.lastCompletedDate : null,
       completedTaskIds,
     });
-    return parsed.success ? JSON.stringify(parsed.data) : null;
+    return parsed.success
+      ? { ok: true, value: JSON.stringify(parsed.data) }
+      : { ok: false, value: null };
   } catch {
-    return null;
+    return { ok: false, value: null };
   }
 }
 
@@ -43,15 +45,19 @@ export async function migrateStorage(storage: StoragePort): Promise<void> {
     storage.get(STORAGE_KEYS.progress),
   ]);
 
+  let profile: string | null = null;
   if (profileRaw) {
     try {
-      const profile = learnerProfileSchema.parse(JSON.parse(profileRaw));
-      await storage.set(STORAGE_KEYS.profile, JSON.stringify(profile));
-    } catch {}
+      profile = JSON.stringify(learnerProfileSchema.parse(JSON.parse(profileRaw)));
+    } catch {
+      return;
+    }
   }
 
   const progress = migrateProgress(progressRaw);
-  if (progress) await storage.set(STORAGE_KEYS.progress, progress);
+  if (!progress.ok) return;
 
+  if (profile) await storage.set(STORAGE_KEYS.profile, profile);
+  if (progress.value) await storage.set(STORAGE_KEYS.progress, progress.value);
   await storage.set(STORAGE_KEYS.schemaVersion, STORAGE_VERSION);
 }

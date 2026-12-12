@@ -1,9 +1,8 @@
 import { useState } from "react";
 import type { LearnerProfile, LearningPlan } from "../../../domain/schemas";
-import { assembleLearningPlan } from "../../../domain/plan";
 import { parseExistingPlan } from "../../../ai";
-import { platform } from "../../../platform";
 import { ArrowLeft } from "../../shared/Icon";
+import { importPlanFromClipboard } from "./planImport";
 
 export function PastePlanScreen({
   profile,
@@ -19,34 +18,19 @@ export function PastePlanScreen({
 
   async function useClipboardPlan() {
     setError("");
-    let reply = "";
-    try {
-      reply = await platform.clipboard.read();
-    } catch {
-      setError("Could not read the clipboard. Copy the plan text, then try again.");
-      return;
-    }
-    if (!reply.trim()) {
-      setError("The clipboard is empty. Copy the plan text first.");
-      return;
-    }
     setBusy(true);
-    try {
-      const parsed = parseExistingPlan(reply);
-      onPlan(
-        assembleLearningPlan({
-          title: parsed.title,
-          startDate: parsed.startDate,
-          profileId: profile.id,
-          sourceProfileUpdatedAt: profile.updatedAt ?? profile.createdAt,
-          generatedBy: "manual",
-          days: parsed.days,
-        }),
-      );
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+    const result = await importPlanFromClipboard({
+      profile,
+      parse: parseExistingPlan,
+      readErrorMessage: "Could not read the clipboard. Copy the plan text, then try again.",
+      emptyMessage: "The clipboard is empty. Copy the plan text first.",
+    });
+    if ("error" in result) {
+      setError(result.error);
       setBusy(false);
+      return;
     }
+    onPlan(result.plan);
   }
 
   return (

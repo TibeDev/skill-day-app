@@ -4,70 +4,36 @@
   --color-canvas: #ffffff;
   --color-canvas-soft: #fafafa;
   --color-paper: #ffffff;
-  --color-card: #ffffff;
-  --color-panel: #ffffff;
-  --color-cream: #ffffff;
-  --color-stage: #f9f9f9;
   --color-chip: #ededee;
   --color-hairline: #f2f2f3;
   --color-hairline-strong: #d9dadc;
-  --color-line: #d9dadc;
-  --color-rule: #d9dadc;
-  --color-tan: #d9dadc;
 
   --color-track: #ededee;
-  --color-track-light: #ededee;
   --color-disabled: #ededee;
 
   --color-ink: #030712;
   --color-heading: #030712;
   --color-body: #364153;
   --color-muted: #4a5565;
-  --color-soft: #6a7282;
   --color-ink-soft: #6a7282;
   --color-faint: #99a1af;
   --color-ink-faint: #99a1af;
-  --color-hint: #99a1af;
 
   --color-sky: #00a6f4;
   --color-sky-deep: #00598a;
   --color-sky-tint: #e6f8ff;
   --color-sky-line: #74d4ff;
 
-  --color-pink: #f6339a;
   --color-pink-deep: #c2186b;
   --color-pink-tint: #faeaf3;
-  --color-fuchsia: #e12afb;
-  --color-fuchsia-deep: #a21caf;
 
-  --color-selected: #e6f8ff;
-  --color-selected-border: #74d4ff;
-  --color-selected-strong: #00598a;
-  --color-selected-ink: #00598a;
-
-  --color-leaf: #030712;
   --color-leaf-ink: #00598a;
-  --color-leaf-lip: #030712;
-  --color-sky-lip: #030712;
-  --color-sky-ink: #00598a;
-  --color-sunny: #030712;
   --color-sunny-ink: #030712;
-  --color-sunny-deep: #030712;
-  --color-coral: #c2186b;
-  --color-coral-lip: #c2186b;
   --color-coral-ink: #c2186b;
-  --color-correct: #e6f8ff;
-  --color-correct-ink: #00598a;
-  --color-incorrect: #faeaf3;
   --color-streak: #030712;
-  --color-popover-sub: #6a7282;
-  --color-selection: #e6f8ff;
-  --color-hover: #fafafa;
-  --color-purple: #6a7282;
 
   --font-display: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --radius-card: 16px;
@@ -224,13 +190,6 @@
     font-size: 14px;
   }
 
-  .push-btn-green,
-  .push-btn-blue,
-  .push-btn-sky {
-    background: var(--color-ink);
-    color: #ffffff;
-  }
-
   .push-btn-white {
     background: var(--color-canvas);
     border-color: var(--color-hairline-strong);
@@ -238,16 +197,6 @@
   }
 
   .push-btn-white:not(:disabled):hover {
-    background: var(--color-canvas-soft);
-  }
-
-  .push-btn-coral {
-    background: var(--color-canvas);
-    border-color: var(--color-hairline-strong);
-    color: var(--color-pink-deep);
-  }
-
-  .push-btn-coral:not(:disabled):hover {
     background: var(--color-canvas-soft);
   }
 
@@ -273,24 +222,12 @@
     transition: width 220ms ease-out;
   }
 
-  .fat-bar-yellow > span {
-    background: var(--color-ink);
-  }
-
   .fat-bar-red > span {
     background: var(--color-pink-deep);
   }
 
   .fat-bar-done > span {
     background: var(--color-sky-deep);
-  }
-
-  .fat-bar-white {
-    background: rgba(3, 7, 18, 0.08);
-  }
-
-  .fat-bar-white > span {
-    background: var(--color-ink);
   }
 
   .chip {
@@ -358,47 +295,9 @@
     color: #ffffff;
   }
 
-  .bubble {
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    padding: 0;
-    box-shadow: none;
-  }
-
-  .popover {
-    position: relative;
-    width: 100%;
-    border: 1px solid var(--color-hairline-strong);
-    border-radius: 16px;
-    padding: 18px;
-    color: var(--color-ink);
-    text-align: left;
-    background-color: var(--color-stage);
-    background-image: radial-gradient(#e5e5e5 1px, transparent 1.3px);
-    background-size: 12px 12px;
-  }
-
-  .popover-sub {
-    color: var(--color-ink-soft);
-    font-size: 14px;
-    line-height: 1.6;
-  }
-
-  .popover-neutral {
-    background-color: var(--color-canvas);
-    background-image: none;
-    color: var(--color-ink);
-  }
-
   .banner {
     border-radius: 12px;
     padding: 18px;
-  }
-
-  .banner-green {
-    background: transparent;
-    color: var(--color-ink);
   }
 
   .banner-correct {
@@ -450,7 +349,6 @@
     box-shadow: 0 0 0 3px var(--color-sky-tint);
   }
 
-  .text-link,
   .text-btn {
     display: inline-flex;
     align-items: center;
@@ -468,7 +366,6 @@
     cursor: pointer;
   }
 
-  .text-link:hover,
   .text-btn:hover {
     color: var(--color-sky-deep);
   }
@@ -483,36 +380,6 @@
     border: 0;
     background: transparent;
     padding: 0;
-  }
-
-  .pop-in {
-    animation: pop-in 180ms ease-out both;
-  }
-
-  .expand-region {
-    display: grid;
-    grid-template-rows: 0fr;
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      grid-template-rows 0.3s ease-in-out,
-      opacity 0.25s ease-in-out,
-      visibility 0s linear 0.3s;
-  }
-
-  .expand-region.is-open {
-    grid-template-rows: 1fr;
-    opacity: 1;
-    visibility: visible;
-    transition:
-      grid-template-rows 0.3s ease-in-out,
-      opacity 0.25s ease-in-out,
-      visibility 0s;
-  }
-
-  .expand-region > div {
-    overflow: hidden;
-    min-height: 0;
   }
 
   .app-header {
@@ -601,10 +468,6 @@
     background: var(--color-canvas-soft);
   }
 
-  .tabbar-pill {
-    transition: transform 0.32s cubic-bezier(0.3, 1.1, 0.3, 1);
-  }
-
   .celebrate-overlay {
     position: fixed;
     inset: 0;
@@ -647,12 +510,6 @@
     text-align: center;
   }
 
-  .stage-dotted {
-    background-color: var(--color-stage);
-    background-image: radial-gradient(#e5e5e5 1px, transparent 1.3px);
-    background-size: 12px 12px;
-  }
-
   .code-pane {
     width: 100%;
     border: 0;
@@ -677,16 +534,6 @@
   }
 }
 
-@media (min-width: 1280px) {
-  .hatch-margins {
-    background-image: repeating-linear-gradient(
-      315deg,
-      var(--color-hairline) 0 1px,
-      transparent 1px 8px
-    );
-  }
-}
-
 @media (max-width: 767px) {
   .push-btn {
     min-height: 52px;
@@ -695,17 +542,6 @@
 
   .push-btn-sm {
     min-height: 44px;
-  }
-}
-
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
   }
 }
 
@@ -728,18 +564,8 @@
   .fat-bar > span {
     transition: none;
   }
-  .pop-in {
-    animation: none;
-  }
   .celebrate-piece {
     animation: none;
     opacity: 0;
-  }
-  .expand-region,
-  .expand-region.is-open {
-    transition: none;
-  }
-  .tabbar-pill {
-    transition: none;
   }
 }

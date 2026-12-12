@@ -1,8 +1,15 @@
 import { useMemo, useState } from "react";
 import type { LearnerProfile, PreferredFormat } from "../../../domain/schemas";
-import { preferredFormatSchema } from "../../../domain/schemas";
-import { ArrowLeft, Check, X } from "../../shared/Icon";
-import { AutoTextarea } from "../../shared/AutoTextarea";
+import { ArrowLeft, X } from "../../shared/Icon";
+import {
+  BasicsStep,
+  ExtrasStep,
+  LearningStep,
+  ReviewStep,
+  SkillsStep,
+  skillLabel,
+  type SkillRow,
+} from "./OnboardingSteps";
 
 const STEPS = [
   {
@@ -37,23 +44,8 @@ const STEPS = [
   },
 ] as const;
 
-const SKILL_LEVELS = ["Beginner", "Some practice", "Confident", "Advanced"];
-
-const FORMAT_LABEL: Record<PreferredFormat, string> = {
-  video: "Video",
-  article: "Article",
-  project: "Project",
-  exam: "Exam",
-  practice: "Practice",
-};
-
 function toggle(list: string[], value: string): string[] {
   return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
-}
-
-function skillLabel(skill: { name: string; level: string; focus: string }): string {
-  const base = `${skill.name} (${skill.level || "unspecified level"})`;
-  return skill.focus.trim() ? `${base} — focus: ${skill.focus}` : base;
 }
 
 function surveyFor(profile: LearnerProfile) {
@@ -124,10 +116,11 @@ export function OnboardingWizard({
   onCancel?: () => void;
 }) {
   const seed = blank ? null : initialProfile;
+  const seededName = seed?.displayName ?? (skipName ? (initialProfile?.displayName ?? "") : "");
   const [step, setStep] = useState(0);
-  const [displayName, setDisplayName] = useState(initialProfile?.displayName ?? "");
+  const [displayName, setDisplayName] = useState(seededName);
   const [desiredOutcome, setDesiredOutcome] = useState(seed?.desiredOutcome ?? "");
-  const [skillRows, setSkillRows] = useState<Array<{ name: string; level: string; focus: string }>>(() => {
+  const [skillRows, setSkillRows] = useState<SkillRow[]>(() => {
     if (seed?.skillLevels.length) return seed.skillLevels;
     if (seed?.targetSkills.length) {
       return seed.targetSkills.map((name) => ({ name, level: "", focus: "" }));
@@ -152,18 +145,10 @@ export function OnboardingWizard({
     return {
       id: initialProfile?.id ?? crypto.randomUUID(),
       displayName,
-      goals: initialProfile?.goals ?? [],
-      interests: initialProfile?.interests ?? [],
-      currentLevel: initialProfile?.currentLevel ?? "",
       dailyMinutes: initialProfile?.dailyMinutes ?? 30,
       targetSkills: skillLevels.map((skill) => skill.name),
-      existingSkills: initialProfile?.existingSkills ?? [],
       skillLevels,
       desiredOutcome,
-      specificFocus: initialProfile?.specificFocus ?? "",
-      pastAttempts: initialProfile?.pastAttempts ?? "",
-      pace: initialProfile?.pace ?? "",
-      scheduleNote: initialProfile?.scheduleNote ?? "",
       preferredFormats: formats,
       constraints,
       motivation,
@@ -190,7 +175,7 @@ export function OnboardingWizard({
     setSkillRows((current) => [...current, { name: "", level: "", focus: "" }]);
   }
 
-  function updateSkillRow(index: number, patch: Partial<{ name: string; level: string; focus: string }>) {
+  function updateSkillRow(index: number, patch: Partial<SkillRow>) {
     setSkillRows((current) =>
       current.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)),
     );
@@ -300,184 +285,56 @@ export function OnboardingWizard({
 
         <div className="mt-5 flex flex-col gap-4">
           {currentStep === "basics" && (
-            <>
-              {!skipName && (
-                <label className="block text-[16px] font-semibold text-heading">
-                  Your name
-                  <input
-                    value={displayName}
-                    onChange={(event) => setDisplayName(event.target.value)}
-                    autoComplete="given-name"
-                    enterKeyHint="next"
-                    placeholder="Alex"
-                    className="field mt-1"
-                  />
-                </label>
-              )}
-              <label className="block text-[16px] font-semibold text-heading">
-                What do you want to learn?
-                <AutoTextarea
-                  value={desiredOutcome}
-                  onChange={(event) => setDesiredOutcome(event.target.value)}
-                  rows={2}
-                  placeholder="Speak Spanish in everyday conversations."
-                  className="field mt-1 text-[16px]"
-                />
-              </label>
-            </>
+            <BasicsStep
+              displayName={displayName}
+              skipName={skipName}
+              desiredOutcome={desiredOutcome}
+              onDisplayName={setDisplayName}
+              onDesiredOutcome={setDesiredOutcome}
+            />
           )}
 
           {currentStep === "skills" && (
-            <>
-              <button onClick={addSkillRow} className="push-btn push-btn-white w-full">
-                + Add another skill
-              </button>
-              {skillRows.map((row, index) => (
-                <div key={index} className="card">
-                  <label className="block text-[16px] font-semibold text-heading">
-                    Skill
-                    <input
-                      value={row.name}
-                      onChange={(event) => updateSkillRow(index, { name: event.target.value })}
-                      placeholder="Spanish"
-                      className="field mt-1"
-                    />
-                  </label>
-                  <p className="mt-3 text-[15px] font-semibold text-heading">Where are you now?</p>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    {SKILL_LEVELS.map((option) => {
-                      const selected = row.level === option;
-                      return (
-                        <button
-                          key={option}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => updateSkillRow(index, { level: option })}
-                          className={`tile ${selected ? "is-selected" : ""}`}
-                        >
-                          <span className="flex items-center justify-between gap-2">
-                            <span className="text-[15px] font-semibold">{option}</span>
-                            {selected && <Check size={16} />}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <label className="mt-3 block text-[16px] font-semibold text-heading">
-                    Anything specific about {row.name.trim() || "this skill"}?
-                    <input
-                      value={row.focus}
-                      onChange={(event) => updateSkillRow(index, { focus: event.target.value })}
-                      placeholder="Speaking with confidence"
-                      className="field mt-1"
-                    />
-                  </label>
-                  {skillRows.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeSkillRow(index)}
-                      className="text-btn mt-2 text-pink-deep"
-                    >
-                      <X size={16} />
-                      Remove this skill
-                    </button>
-                  )}
-                </div>
-              ))}
-            </>
+            <SkillsStep
+              rows={skillRows}
+              onAdd={addSkillRow}
+              onUpdate={updateSkillRow}
+              onRemove={removeSkillRow}
+            />
           )}
 
           {currentStep === "learning" && (
-            <div className="grid grid-cols-2 gap-3">
-              {preferredFormatSchema.options
-                .filter((format) => format !== "exam")
-                .map((format) => {
-                  const selected = formats.includes(format);
-                  return (
-                    <button
-                      key={format}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setFormats(toggle(formats, format) as PreferredFormat[])}
-                      className={`tile ${selected ? "is-selected" : ""}`}
-                    >
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="text-[16px] font-semibold">{FORMAT_LABEL[format]}</span>
-                        {selected && <Check size={18} />}
-                      </span>
-                    </button>
-                  );
-                })}
-            </div>
+            <LearningStep
+              formats={formats}
+              onToggle={(format) => setFormats(toggle(formats, format) as PreferredFormat[])}
+            />
           )}
 
           {currentStep === "extras" && (
-            <>
-              <label className="block text-[16px] font-semibold text-heading">
-                Why now? <span className="font-normal text-muted">(optional)</span>
-                <AutoTextarea
-                  value={motivation}
-                  onChange={(event) => setMotivation(event.target.value)}
-                  rows={2}
-                  placeholder="I start a new job in two months."
-                  className="field mt-1 text-[16px]"
-                />
-              </label>
-              <label className="block text-[16px] font-semibold text-heading">
-                Anything to avoid? <span className="font-normal text-muted">(optional)</span>
-                <AutoTextarea
-                  value={constraints}
-                  onChange={(event) => setConstraints(event.target.value)}
-                  rows={2}
-                  placeholder="No paid tools. One hour after work."
-                  className="field mt-1 text-[16px]"
-                />
-              </label>
-              <label className="block text-[16px] font-semibold text-heading">
-                Anything else? <span className="font-normal text-muted">(optional)</span>
-                <AutoTextarea
-                  value={anythingElse}
-                  onChange={(event) => setAnythingElse(event.target.value)}
-                  rows={2}
-                  placeholder="I learn best with small projects I can show someone."
-                  className="field mt-1 text-[16px]"
-                />
-              </label>
-            </>
+            <ExtrasStep
+              motivation={motivation}
+              constraints={constraints}
+              anythingElse={anythingElse}
+              onMotivation={setMotivation}
+              onConstraints={setConstraints}
+              onAnythingElse={setAnythingElse}
+            />
           )}
 
           {currentStep === "review" && (
-            <>
-              <dl className="grid gap-3 rounded-xl border border-hairline-strong p-4 text-[14px] sm:grid-cols-2">
-                <Summary label="Name" value={displayName || "Not set"} />
-                <Summary label="Goal" value={desiredOutcome || "Not set"} />
-                <Summary
-                  label="Skills"
-                  value={profile.skillLevels.map(skillLabel).join(", ") || "Not set"}
-                />
-                <Summary label="Why now" value={motivation || "Not set"} />
-                <Summary label="Avoid" value={constraints || "Not set"} />
-                <Summary
-                  label="Learning style"
-                  value={formats.map((format) => FORMAT_LABEL[format]).join(", ") || "Not set"}
-                />
-                <Summary label="Anything else" value={anythingElse || "Not set"} />
-              </dl>
-              <details className="rounded-xl border border-hairline-strong p-4">
-                <summary className="cursor-pointer text-[15px] font-semibold text-heading">
-                  Advanced: edit the plan brief
-                </summary>
-                <AutoTextarea
-                  value={brief}
-                  onChange={(event) => setBrief(event.target.value)}
-                  rows={8}
-                  className="field mt-3 text-[15px]"
-                />
-              </details>
-            </>
+            <ReviewStep
+              displayName={displayName}
+              desiredOutcome={desiredOutcome}
+              skillLevels={profile.skillLevels}
+              motivation={motivation}
+              constraints={constraints}
+              formats={formats}
+              anythingElse={anythingElse}
+              brief={brief}
+              onBrief={setBrief}
+            />
           )}
         </div>
-
       </main>
 
       <footer className="app-footer sticky bottom-0 bg-paper">
@@ -492,15 +349,6 @@ export function OnboardingWizard({
           </button>
         </div>
       </footer>
-    </div>
-  );
-}
-
-function Summary({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-[13px] font-semibold text-muted">{label}</dt>
-      <dd className="mt-0.5 text-[15px] font-semibold text-heading">{value}</dd>
     </div>
   );
 }

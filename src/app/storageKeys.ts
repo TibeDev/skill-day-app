@@ -7,8 +7,5 @@ export const STORAGE_KEYS = {
   ai: "settings.ai",
   config: "settings.blockConfig",
   progress: "progress",
-  evaluations: "evaluations",
-  deviceId: "device.id",
-  nonces: "completion.nonces",
   todayChoices: "todayChoices",
 } as const;

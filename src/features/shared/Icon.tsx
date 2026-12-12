@@ -58,15 +58,6 @@ export function Bolt({ size = 24, ...props }: IconProps) {
   );
 }
 
-export function Gem({ size = 24, ...props }: IconProps) {
-  return (
-    <svg {...base(size)} {...props}>
-      <path d="M12 3l7 6-7 12L5 9l7-6z" />
-      <path d="M5 9h14M9 9l3 9 3-9" />
-    </svg>
-  );
-}
-
 export function ArrowLeft({ size = 24, ...props }: IconProps) {
   return (
     <svg {...base(size)} {...props}>
@@ -80,14 +71,6 @@ export function Book({ size = 24, ...props }: IconProps) {
     <svg {...base(size)} {...props}>
       <path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5v-15z" />
       <path d="M4 20.5A2.5 2.5 0 016.5 18H20" />
-    </svg>
-  );
-}
-
-export function ChevronDown({ size = 24, ...props }: IconProps) {
-  return (
-    <svg {...base(size)} {...props}>
-      <path d="M6 9l6 6 6-6" />
     </svg>
   );
 }

@@ -34,22 +34,18 @@ export function TaskDetails({
       <TaskSection title="Objectives" items={task.objectives} flat={flat} />
       <TaskSection title="Steps" items={task.steps} ordered flat={flat} />
 
-      {task.kind === "project" && "brief" in task.spec && (
-        <TaskSection title="Project brief" items={[task.spec.brief]} flat={flat} />
+      {task.kind === "project" && (
+        <>
+          <TaskSection title="Project brief" items={[task.spec.brief]} flat={flat} />
+          <TaskSection title="Deliverables" items={task.spec.deliverables} flat={flat} />
+          <TaskSection title="Requirements" items={task.spec.requirements} flat={flat} />
+          <TaskSection title="Rubric" items={task.spec.rubric} flat={flat} />
+        </>
       )}
-      {task.kind === "project" && "deliverables" in task.spec && (
-        <TaskSection title="Deliverables" items={task.spec.deliverables} flat={flat} />
-      )}
-      {task.kind === "project" && "requirements" in task.spec && (
-        <TaskSection title="Requirements" items={task.spec.requirements} flat={flat} />
-      )}
-      {task.kind === "project" && "rubric" in task.spec && (
-        <TaskSection title="Rubric" items={task.spec.rubric} flat={flat} />
-      )}
-      {task.kind === "quick" && "checklist" in task.spec && (
+      {task.kind === "quick" && (
         <TaskSection title="Checklist" items={task.spec.checklist} flat={flat} />
       )}
-      {task.kind === "exam" && "topic" in task.spec && (
+      {task.kind === "exam" && (
         <div className="mt-4">
           <h3 className="text-[15px] font-semibold text-heading">Exam</h3>
           <p className="mt-1 text-[15px] text-muted">

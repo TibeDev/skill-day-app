@@ -5,16 +5,10 @@ import { planDates } from "../domain/plan";
 function profileBlock(profile: LearnerProfile): string {
   return [
     `Display name: ${profile.displayName || "not specified"}`,
-    `Goals: ${profile.goals.join(", ") || "not specified"}`,
-    `Interests: ${profile.interests.join(", ") || "not specified"}`,
-    `Current level: ${profile.currentLevel || "not specified"}`,
     `Daily minutes available: ${profile.dailyMinutes}`,
     `Target skill: ${profile.targetSkills.join(", ") || "not specified"}`,
     `Skills to improve (current level): ${profile.skillLevels.length ? profile.skillLevels.map((skill) => `${skill.name} (${skill.level || "unspecified level"})${skill.focus.trim() ? ` — focus: ${skill.focus.trim()}` : ""}`).join(", ") : "not specified"}`,
     `Target outcome: ${profile.desiredOutcome || "not specified"}`,
-    `Already good at: ${profile.existingSkills.length ? profile.existingSkills.map((skill) => `${skill.name} (${skill.level || "unspecified level"})`).join(", ") : "not specified"}`,
-    `Past attempts and obstacles: ${profile.pastAttempts || "not specified"}`,
-    `Preferred time of day: ${profile.scheduleNote || "not specified"}`,
     `Preferred formats: ${profile.preferredFormats.join(", ") || "not specified"}`,
     `Constraints: ${profile.constraints || "not specified"}`,
     `Motivation: ${profile.motivation || "not specified"}`,
