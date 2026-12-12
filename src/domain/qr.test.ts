@@ -42,6 +42,11 @@ const profile: LearnerProfile = {
   currentLevel: "beginner",
   dailyMinutes: 60,
   targetSkills: [],
+  existingSkills: [],
+  desiredOutcome: "",
+  pastAttempts: "",
+  pace: "",
+  scheduleNote: "",
   preferredFormats: [],
   constraints: "",
   motivation: "",
@@ -72,7 +77,7 @@ function packageJson(): string {
     profileId: profile.id,
     sourceProfileUpdatedAt: profile.createdAt,
     generatedBy: "manual",
-    tasks: [plannedTask],
+    days: [{ date: plannedTask.date, tasks: [plannedTask] }],
   });
   return JSON.stringify(createSyncPackage(profile, plan));
 }

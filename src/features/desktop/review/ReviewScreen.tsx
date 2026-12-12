@@ -1,14 +1,13 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import type {
   AiSettings,
-  DailyTask,
   Evaluation,
   LearningPlan,
+  PlannedTask,
   Progress,
 } from "../../../domain/schemas";
 import { localDateISO } from "../../../domain/deadline";
-import { materializeDailyTask, planDayForDate } from "../../../domain/plan";
-import { deadlineFor } from "../../../domain/deadline";
+import { materializeTask } from "../../../domain/plan";
 import type { ChatMessage } from "../../../ai";
 import {
   askCoach,
@@ -23,24 +22,40 @@ import { signCompletion } from "../../../platform/qr-tauri";
 import type { SignedComplete } from "../../../domain/qr";
 import { platform } from "../../../platform";
 import { QrImage } from "../../shared/QrImage";
-import { TaskDetails } from "../../shared/TaskDetails";
-
-type Props = {
-  plan: LearningPlan;
-  progress: Progress;
-  aiSettings: AiSettings;
-  evaluations: Evaluation[];
-  onEvaluation: (evaluation: Evaluation) => void;
-};
 
 function messagesText(messages: ChatMessage[]): string {
   return messages.map((message) => `[${message.role}]\n${message.content}`).join("\n\n");
 }
 
-export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, onEvaluation }: Props) {
-  const [selectedDate, setSelectedDate] = useState(() => {
-    return planDayForDate(plan)?.date ?? plan.days[0]?.date ?? "";
+function dateLabel(date: string): string {
+  return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
   });
+}
+
+export function ReviewScreen({
+  plan,
+  progress,
+  aiSettings,
+  evaluations,
+  onEvaluation,
+}: {
+  plan: LearningPlan;
+  progress: Progress;
+  aiSettings: AiSettings;
+  evaluations: Evaluation[];
+  onEvaluation: (evaluation: Evaluation) => void;
+}) {
+  const today = localDateISO();
+  const reviewable = plan.days
+    .filter((day) => day.date <= today)
+    .flatMap((day) =>
+      day.tasks.filter((task) => task.kind === "project" || task.kind === "exam"),
+    )
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const [selectedTaskId, setSelectedTaskId] = useState(() => reviewable[0]?.id ?? "");
   const [transcript, setTranscript] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [coachManualPrompt, setCoachManualPrompt] = useState("");
@@ -54,20 +69,16 @@ export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, on
   const [notice, setNotice] = useState("");
   const [signed, setSigned] = useState<SignedComplete | null>(null);
 
-  const day = plan.days.find((item) => item.date === selectedDate) ?? plan.days[0] ?? null;
-  const task: DailyTask | null = day
-    ? materializeDailyTask(day, progress, "23:59")
-    : null;
+  const selectedTask: PlannedTask | null =
+    reviewable.find((task) => task.id === selectedTaskId) ?? reviewable[0] ?? null;
+  const task = selectedTask ? materializeTask(selectedTask, progress, "23:59") : null;
   const evaluation =
     evaluations.find((item) => item.taskId === task?.id) ??
     (task?.evaluationId ? evaluations.find((item) => item.id === task.evaluationId) : null) ??
     null;
   const provider = selectProvider(aiSettings);
-  const canEvaluate = task?.kind === "project" || task?.kind === "exam";
-  const today = localDateISO();
 
-  function selectDay(date: string) {
-    setSelectedDate(date);
+  function resetWork() {
     setTranscript([]);
     setQuestion("");
     setCoachManualPrompt("");
@@ -79,6 +90,19 @@ export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, on
     setSigned(null);
     setError("");
     setNotice("");
+  }
+
+  function selectTask(id: string) {
+    if (selectedTask?.id === id) return;
+    setSelectedTaskId(id);
+    resetWork();
+  }
+
+  function tileKey(event: KeyboardEvent, action: () => void) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      action();
+    }
   }
 
   async function sendCoach() {
@@ -221,153 +245,142 @@ export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, on
     }
   }
 
-  if (!task || !day) {
+  if (!task) {
     return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-lg font-semibold">No plan day</h2>
-        <p className="mt-1 text-sm text-slate-600">Generate a plan first.</p>
+      <section className="card">
+        <h2 className="font-display text-[20px] font-bold text-heading">Nothing to review yet</h2>
+        <p className="mt-1 text-[15px] text-muted">
+          Project and exam tasks appear here after their day arrives.
+        </p>
       </section>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <section className="rounded-2xl border border-slate-200 bg-white p-3">
-        <div className="max-h-56 overflow-y-auto">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {plan.days.map((item) => (
-              <button
-                key={item.task.id}
-                onClick={() => selectDay(item.date)}
-                className={`min-h-14 rounded-xl border px-3 text-left ${
-                  item.date === selectedDate ? "border-indigo-500 bg-indigo-50" : "border-slate-200"
-                }`}
-              >
-                <span className="block text-xs font-semibold text-slate-500">
-                  Day {item.index + 1} · {item.date}
-                  {item.date === today ? " · today" : ""}
-                </span>
-                <span className="mt-1 block text-sm font-medium">{item.task.title}</span>
-                <span className="text-xs text-slate-500">
-                  {item.task.kind} · {item.task.difficulty}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {task.status === "passed" && (
-        <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-          Verified on desktop.
-        </p>
-      )}
-
-      <TaskDetails task={{ ...task, deadlineISO: deadlineFor(task.date, "23:59") }} />
-
-      {evaluation && <Verdict evaluation={evaluation} />}
-
-      {task.kind === "quick" ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">Quick task</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Quick tasks are completed on the phone. Use the coach here if you want a hint.
-          </p>
-        </section>
-      ) : null}
-
-      {evaluation?.verdict === "pass" && (
-        <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
-          <h2 className="text-lg font-semibold">Completion QR</h2>
-          <p className="mt-1 text-sm text-emerald-900">
-            Scan this on the phone. It expires after 10 minutes and works once.
-          </p>
-          {signed ? (
-            <div className="mt-3">
-              <QrImage value={JSON.stringify(signed)} />
-            </div>
-          ) : (
-            <button
-              onClick={() => void createQr(evaluation)}
-              className="mt-3 min-h-11 w-full rounded-xl bg-emerald-700 px-4 font-semibold text-white"
+    <div className="grid gap-4 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+      <div className="flex flex-col gap-2">
+        {reviewable.map((item) => {
+          const selected = item.id === task.id;
+          const itemEvaluation = evaluations.find((entry) => entry.taskId === item.id) ?? null;
+          const passed =
+            itemEvaluation?.verdict === "pass" ||
+            materializeTask(item, progress, "23:59").status === "passed";
+          const status = passed ? "Passed" : itemEvaluation ? "Not yet" : "To review";
+          return (
+            <div
+              key={item.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => selectTask(item.id)}
+              onKeyDown={(event) => tileKey(event, () => selectTask(item.id))}
+              className={`tile ${selected ? "is-selected" : ""}`}
             >
-              Create completion QR
+              <p className={`text-[13px] font-semibold ${selected ? "text-selected-ink" : "text-muted"}`}>
+                {dateLabel(item.date)}
+              </p>
+              <p className={`mt-1 text-[16px] font-semibold ${selected ? "text-selected-ink" : "text-heading"}`}>
+                {item.title}
+              </p>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span className={`text-[13px] ${selected ? "text-selected-ink" : "text-muted"}`}>
+                  {item.kind} · {item.estMinutes} min
+                </span>
+                <span className={passed ? "chip chip-done" : "chip"}>{status}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-col gap-4">
+        {task.status === "passed" && (
+          <p className="banner banner-correct p-3 text-[15px] font-semibold">Verified on desktop.</p>
+        )}
+
+        {evaluation && <Verdict evaluation={evaluation} />}
+
+        {evaluation?.verdict === "pass" && (
+          <section className="card">
+            <h2 className="font-display text-[20px] font-bold text-heading">Completion QR</h2>
+            <p className="mt-1 text-[15px] text-muted">Scan on the phone. Expires in 10 minutes, once.</p>
+            {signed ? (
+              <div className="mt-3">
+                <QrImage value={JSON.stringify(signed)} />
+              </div>
+            ) : (
+              <button
+                onClick={() => void createQr(evaluation)}
+                className="push-btn push-btn-green mt-3 w-full"
+              >
+                Create completion QR
+              </button>
+            )}
+          </section>
+        )}
+
+        <section className="card">
+          <h2 className="font-display text-[20px] font-bold text-heading">Coach</h2>
+          <p className="mt-1 text-[15px] text-muted">Ask for a hint, a check, or the next step.</p>
+
+          {transcript.length > 0 && (
+            <div className="mt-3 flex max-h-80 flex-col gap-2 overflow-y-auto">
+              {transcript.map((message, index) => (
+                <div
+                  key={`${message.role}-${index}`}
+                  className={`rounded-xl border-2 px-3 py-2 text-[15px] ${
+                    message.role === "user"
+                      ? "ml-8 border-line bg-[#f7f7f7] text-body"
+                      : "mr-8 border-selected-border bg-selected text-body"
+                  }`}
+                >
+                  {message.content}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-3 flex gap-2">
+            <input
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void sendCoach();
+              }}
+              placeholder="What should I do next?"
+              className="field flex-1"
+            />
+            <button
+              onClick={() => void sendCoach()}
+              disabled={!question.trim() || busy === "coach"}
+              className="push-btn push-btn-green shrink-0"
+            >
+              {busy === "coach" ? "…" : "Ask"}
             </button>
+          </div>
+
+          {coachManualPrompt && (
+            <div className="mt-3 flex flex-col gap-2 border-t-2 border-line pt-3">
+              <textarea readOnly value={coachManualPrompt} rows={5} className="field text-[13px]" />
+              <textarea
+                value={coachPaste}
+                onChange={(event) => setCoachPaste(event.target.value)}
+                rows={4}
+                placeholder="Paste the coach reply"
+                className="field text-[15px]"
+              />
+              <button
+                onClick={addManualCoachReply}
+                disabled={!coachPaste.trim()}
+                className="push-btn push-btn-green w-full"
+              >
+                Add reply
+              </button>
+            </div>
           )}
         </section>
-      )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-lg font-semibold">Coach</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Anchored to this plan day. Ask for a hint, a check, or a next step.
-        </p>
-
-        {transcript.length > 0 && (
-          <div className="mt-3 flex max-h-80 flex-col gap-2 overflow-y-auto">
-            {transcript.map((message, index) => (
-              <div
-                key={`${message.role}-${index}`}
-                className={`rounded-xl px-3 py-2 text-sm ${
-                  message.role === "user"
-                    ? "ml-8 bg-slate-100 text-slate-800"
-                    : "mr-8 bg-indigo-50 text-indigo-950"
-                }`}
-              >
-                {message.content}
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-3 flex gap-2">
-          <input
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void sendCoach();
-            }}
-            placeholder="What should I do next?"
-            className="min-h-11 flex-1 rounded-xl border border-slate-300 px-3 text-base"
-          />
-          <button
-            onClick={() => void sendCoach()}
-            disabled={!question.trim() || busy === "coach"}
-            className="min-h-11 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-50"
-          >
-            {busy === "coach" ? "…" : "Ask"}
-          </button>
-        </div>
-
-        {coachManualPrompt && (
-          <div className="mt-3 flex flex-col gap-2 border-t border-slate-200 pt-3">
-            <textarea
-              readOnly
-              value={coachManualPrompt}
-              rows={5}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs"
-            />
-            <textarea
-              value={coachPaste}
-              onChange={(event) => setCoachPaste(event.target.value)}
-              rows={4}
-              placeholder="Paste the coach reply"
-              className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-            />
-            <button
-              onClick={addManualCoachReply}
-              disabled={!coachPaste.trim()}
-              className="min-h-11 rounded-xl bg-indigo-600 px-4 font-semibold text-white disabled:opacity-50"
-            >
-              Add reply
-            </button>
-          </div>
-        )}
-      </section>
-
-      {canEvaluate && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">
+        <section className="card">
+          <h2 className="font-display text-[20px] font-bold text-heading">
             {task.kind === "exam" ? "Exam" : "Project submission"}
           </h2>
 
@@ -375,7 +388,7 @@ export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, on
             <div className="mt-3 flex flex-col gap-4">
               {task.spec.questions.map((item, index) => (
                 <div key={item.id}>
-                  <p className="text-sm font-semibold text-slate-800">
+                  <p className="text-[15px] font-semibold text-heading">
                     {index + 1}. {item.prompt}
                   </p>
                   {item.choices && item.choices.length > 0 ? (
@@ -383,14 +396,14 @@ export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, on
                       {item.choices.map((choice) => (
                         <label
                           key={choice}
-                          className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm"
+                          className="flex min-h-11 items-center gap-2 rounded-xl border-2 border-line px-3 text-[15px] text-body"
                         >
                           <input
                             type="radio"
                             name={item.id}
                             checked={answers[item.id] === choice}
                             onChange={() => setAnswers({ ...answers, [item.id]: choice })}
-                            className="h-4 w-4"
+                            className="h-5 w-5 accent-leaf"
                           />
                           {choice}
                         </label>
@@ -401,7 +414,7 @@ export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, on
                       value={answers[item.id] ?? ""}
                       onChange={(event) => setAnswers({ ...answers, [item.id]: event.target.value })}
                       rows={3}
-                      className="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm"
+                      className="field mt-2 text-[15px]"
                     />
                   )}
                 </div>
@@ -410,7 +423,7 @@ export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, on
           ) : (
             <>
               {task.kind === "project" && "requirements" in task.spec && (
-                <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-600">
+                <ul className="mt-3 list-disc space-y-1 pl-5 text-[15px] text-muted">
                   {task.spec.requirements.map((requirement) => (
                     <li key={requirement}>{requirement}</li>
                   ))}
@@ -421,7 +434,7 @@ export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, on
                 onChange={(event) => setSubmission(event.target.value)}
                 rows={8}
                 placeholder="Paste your work, a link, or describe what you built."
-                className="mt-3 w-full rounded-xl border border-slate-300 p-3 text-sm"
+                className="field mt-3 text-[15px]"
               />
             </>
           )}
@@ -429,40 +442,35 @@ export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, on
           <button
             onClick={() => void startEvaluation()}
             disabled={busy === "evaluate"}
-            className="mt-4 min-h-12 w-full rounded-xl bg-indigo-600 px-4 font-semibold text-white disabled:opacity-50"
+            className="push-btn push-btn-green mt-4 w-full"
           >
             {busy === "evaluate" ? "Evaluating…" : "Evaluate submission"}
           </button>
 
           {evalPrompt && (
-            <div className="mt-4 flex flex-col gap-2 border-t border-slate-200 pt-4">
-              <textarea
-                readOnly
-                value={evalPrompt}
-                rows={6}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs"
-              />
+            <div className="mt-4 flex flex-col gap-2 border-t-2 border-line pt-4">
+              <textarea readOnly value={evalPrompt} rows={6} className="field text-[13px]" />
               <textarea
                 value={evalPaste}
                 onChange={(event) => setEvalPaste(event.target.value)}
                 rows={5}
                 placeholder='{"verdict":"pass", ...}'
-                className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs"
+                className="field font-mono text-[13px]"
               />
               <button
                 onClick={submitEvaluationPaste}
                 disabled={!evalPaste.trim()}
-                className="min-h-11 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-50"
+                className="push-btn push-btn-white w-full"
               >
                 Use pasted verdict
               </button>
             </div>
           )}
         </section>
-      )}
 
-      {notice && <p className="text-sm text-indigo-800">{notice}</p>}
-      {error && <p className="text-sm text-rose-700">{error}</p>}
+        {notice && <p className="banner banner-correct p-3 text-[15px] font-semibold">{notice}</p>}
+        {error && <p className="banner banner-incorrect p-3 text-[15px] font-semibold">{error}</p>}
+      </div>
     </div>
   );
 }
@@ -470,22 +478,22 @@ export function DesktopLearnScreen({ plan, progress, aiSettings, evaluations, on
 function Verdict({ evaluation }: { evaluation: Evaluation }) {
   const passed = evaluation.verdict === "pass";
   return (
-    <section
-      className={`rounded-2xl border p-5 ${
-        passed ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"
-      }`}
-    >
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">
-          {passed ? "Passed" : "Not yet"}
-          {evaluation.score !== undefined ? ` · ${evaluation.score}/100` : ""}
-        </h2>
-      </div>
-      <p className="mt-2 text-sm text-slate-800">{evaluation.feedback}</p>
+    <section className={`banner relative ${passed ? "banner-correct" : "banner-incorrect"} p-4`}>
+      <span
+        aria-hidden="true"
+        className={`stamp absolute right-4 top-4 ${passed ? "stamp-pass" : ""}`}
+      >
+        {passed ? "Passed" : "Not yet"}
+      </span>
+      <h2 className="font-display text-[20px] leading-tight font-bold">
+        {passed ? "Passed" : "Not yet"}
+        {evaluation.score !== undefined ? ` · ${evaluation.score}/100` : ""}
+      </h2>
+      <p className="mt-2 text-[15px]">{evaluation.feedback}</p>
       {evaluation.metRequirements.length > 0 && (
         <div className="mt-3">
-          <h3 className="text-sm font-semibold">Met</h3>
-          <ul className="mt-1 list-disc pl-5 text-sm text-slate-700">
+          <h3 className="text-[15px] font-semibold">Met</h3>
+          <ul className="mt-1 list-disc pl-5 text-[15px]">
             {evaluation.metRequirements.map((item) => (
               <li key={item}>{item}</li>
             ))}
@@ -494,19 +502,15 @@ function Verdict({ evaluation }: { evaluation: Evaluation }) {
       )}
       {evaluation.gaps.length > 0 && (
         <div className="mt-3">
-          <h3 className="text-sm font-semibold">Gaps</h3>
-          <ul className="mt-1 list-disc pl-5 text-sm text-slate-700">
+          <h3 className="text-[15px] font-semibold">Gaps</h3>
+          <ul className="mt-1 list-disc pl-5 text-[15px]">
             {evaluation.gaps.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
         </div>
       )}
-      {!passed && (
-        <p className="mt-3 text-sm font-medium text-slate-800">
-          Revise the gaps above, then submit again.
-        </p>
-      )}
+      {!passed && <p className="mt-3 text-[15px] font-semibold">Revise the gaps above, then submit again.</p>}
     </section>
   );
 }

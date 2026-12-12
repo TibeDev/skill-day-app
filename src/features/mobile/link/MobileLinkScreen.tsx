@@ -17,6 +17,7 @@ export function MobileLinkScreen({
   const [responsePaste, setResponsePaste] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showPaste, setShowPaste] = useState(platform.kind === "web");
 
   async function fetchPackage(payload: SyncPayload, responseText?: string) {
     setBusy(true);
@@ -68,14 +69,13 @@ export function MobileLinkScreen({
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-xl font-semibold">Link desktop</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          The phone only shows and tracks the plan. Generate the plan on desktop, then scan one QR on the
-          same Wi-Fi.
+      <section className="card">
+        <h2 className="font-display text-[22px] leading-tight font-bold text-heading">Link desktop</h2>
+        <p className="mt-1 text-[15px] text-muted">
+          Generate the plan on desktop, then scan the QR on the same Wi-Fi.
         </p>
         {onCancel && (
-          <button onClick={onCancel} className="mt-2 text-sm font-medium text-slate-500">
+          <button onClick={onCancel} className="text-btn mt-2">
             Back to settings
           </button>
         )}
@@ -84,70 +84,76 @@ export function MobileLinkScreen({
           <button
             onClick={() => void scan()}
             disabled={busy}
-            className="mt-4 min-h-12 w-full rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-50"
+            className="push-btn push-btn-blue mt-4 w-full"
           >
-            Scan sync QR
+            Scan QR
           </button>
         )}
         {qr && (
           <button
             onClick={() => void fetchPackage(qr)}
             disabled={busy}
-            className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-4 font-medium text-slate-700 disabled:opacity-50"
+            className="text-btn mt-3"
           >
             Try again
           </button>
         )}
+        {platform.kind !== "web" && (
+          <button
+            onClick={() => setShowPaste((current) => !current)}
+            className="text-btn mt-3"
+          >
+            {showPaste ? "Hide paste" : "Paste code instead"}
+          </button>
+        )}
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h3 className="text-sm font-semibold text-slate-800">Paste sync QR</h3>
-        <textarea
-          value={qrPaste}
-          onChange={(event) => setQrPaste(event.target.value)}
-          rows={4}
-          placeholder='{"type":"sync","deviceId":"…","publicKey":"…","url":"…","issuedAt":0}'
-          className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-mono text-xs"
-        />
-        <button
-          onClick={() => acceptQr(qrPaste)}
-          disabled={!qrPaste.trim() || busy}
-          className="mt-2 min-h-11 w-full rounded-xl bg-indigo-600 px-4 font-semibold text-white disabled:opacity-50"
-        >
-          Use QR payload
-        </button>
-      </section>
+      {showPaste && (
+        <section className="pop-in card">
+          <h3 className="font-display text-[18px] font-bold text-heading">Paste sync QR</h3>
+          <textarea
+            value={qrPaste}
+            onChange={(event) => setQrPaste(event.target.value)}
+            rows={4}
+            placeholder='{"type":"sync","deviceId":"…","publicKey":"…","url":"…","issuedAt":0}'
+            className="field mt-2 font-mono text-[13px]"
+          />
+          <button
+            onClick={() => acceptQr(qrPaste)}
+            disabled={!qrPaste.trim() || busy}
+            className="push-btn push-btn-green mt-3 w-full"
+          >
+            Use QR payload
+          </button>
+        </section>
+      )}
 
       {qr && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h3 className="text-sm font-semibold text-slate-800">Paste package response</h3>
-          <p className="mt-1 text-xs text-slate-500">
-            Use this only when the Wi-Fi fetch fails. It still must match the QR key and signature.
-          </p>
+        <section className="pop-in card">
+          <h3 className="font-display text-[18px] font-bold text-heading">Paste package response</h3>
+          <p className="mt-1 text-[13px] text-muted">Use when Wi-Fi fetch fails. Signature still applies.</p>
           <textarea
             value={responsePaste}
             onChange={(event) => setResponsePaste(event.target.value)}
             rows={6}
             placeholder='{"package":"…","signature":"…","publicKey":"…"}'
-            className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-mono text-xs"
+            className="field mt-2 font-mono text-[13px]"
           />
           <button
             onClick={() => void fetchPackage(qr, responsePaste)}
             disabled={!responsePaste.trim() || busy}
-            className="mt-2 min-h-11 w-full rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-50"
+            className="push-btn push-btn-white mt-3 w-full"
           >
             Verify pasted package
           </button>
         </section>
       )}
 
-      {busy && <p className="text-sm text-indigo-800">Fetching and verifying the signed package…</p>}
+      {busy && <p className="text-[14px] font-semibold text-selected-ink">Fetching and verifying…</p>}
       {error && (
-        <div className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
-          <p>{error}</p>
-          <p className="mt-1 text-xs">
-            Keep the desktop QR open, confirm both devices are on the same Wi-Fi, then try again.
-          </p>
+        <div className="banner banner-incorrect p-3">
+          <p className="text-[15px] font-semibold">{error}</p>
+          <p className="mt-1 text-[13px]">Keep the desktop QR open and use the same Wi-Fi.</p>
         </div>
       )}
     </div>

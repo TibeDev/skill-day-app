@@ -11,7 +11,8 @@ import {
   assembleLearningPlan,
   completeQuickTask,
   completeTaskFromProof,
-  materializeDailyTask,
+  chosenTaskForDay,
+  materializeTask,
   parseLearningPlan,
   planDates,
   planDayStatus,
@@ -28,6 +29,11 @@ const profile: LearnerProfile = {
   currentLevel: "beginner",
   dailyMinutes: 60,
   targetSkills: ["HTML"],
+  existingSkills: [],
+  desiredOutcome: "",
+  pastAttempts: "",
+  pace: "",
+  scheduleNote: "",
   preferredFormats: ["project"],
   constraints: "",
   motivation: "",
@@ -75,7 +81,7 @@ function planFor(days = 2): LearningPlan {
     profileId: profile.id,
     sourceProfileUpdatedAt: profile.createdAt,
     generatedBy: "manual",
-    tasks: dates.map((date) => task(date)),
+    days: dates.map((date) => ({ date, tasks: [task(date)] })),
   });
 }
 
@@ -107,7 +113,14 @@ describe("plan dates", () => {
     const plan = planFor(2);
     const broken = {
       ...plan,
-      days: [plan.days[0], { ...plan.days[1], date: "2026-12-20", task: { ...plan.days[1].task, date: "2026-12-20" } }],
+      days: [
+        plan.days[0],
+        {
+          ...plan.days[1],
+          date: "2026-12-20",
+          tasks: [{ ...plan.days[1].tasks[0], date: "2026-12-20" }],
+        },
+      ],
     };
     expect(validateLearningPlan(broken).length).toBeGreaterThan(0);
     expect(() => parseLearningPlan(broken)).toThrow(/non-consecutive/i);
@@ -117,24 +130,80 @@ describe("plan dates", () => {
     const plan = planFor(2);
     const broken = {
       ...plan,
-      days: [plan.days[0], { ...plan.days[1], task: { ...plan.days[1].task, id: plan.days[0].task.id } }],
+      days: [
+        plan.days[0],
+        { ...plan.days[1], tasks: [{ ...plan.days[1].tasks[0], id: plan.days[0].tasks[0].id }] },
+      ],
     };
     expect(validateLearningPlan(broken).join(" ")).toMatch(/Duplicate/i);
+  });
+
+  it("parses a legacy single-task day", () => {
+    const plan = planFor(2);
+    const legacy = {
+      ...plan,
+      days: plan.days.map((day) => ({
+        date: day.date,
+        index: day.index,
+        task: day.tasks[0],
+      })),
+    };
+    const parsed = parseLearningPlan(legacy);
+    expect(parsed.days[0].tasks).toHaveLength(1);
+    expect(parsed.days[0].tasks[0].id).toBe(plan.days[0].tasks[0].id);
+  });
+
+  it("rejects an option whose date does not match its day", () => {
+    const plan = planFor(1);
+    const broken = {
+      ...plan,
+      days: [
+        {
+          ...plan.days[0],
+          tasks: [{ ...plan.days[0].tasks[0], date: "2026-12-12" }],
+        },
+      ],
+    };
+    expect(validateLearningPlan(broken).join(" ")).toMatch(/option date/i);
+  });
+
+  it("requires a choice when a day has several options", () => {
+    const dates = planDates("2026-12-11", 1);
+    const plan = assembleLearningPlan({
+      title: "Choice plan",
+      startDate: "2026-12-11",
+      profileId: profile.id,
+      sourceProfileUpdatedAt: profile.createdAt,
+      generatedBy: "manual",
+      days: [
+        {
+          date: dates[0],
+          tasks: [task(dates[0], "a"), task(dates[0], "b")],
+        },
+      ],
+    });
+    const day = plan.days[0];
+    expect(chosenTaskForDay(day)).toBeNull();
+    expect(chosenTaskForDay(day, "b")?.id).toBe("b");
+    expect(activeBlockingTask(plan, emptyProgress(), "19:00", "2026-12-11")).toBeNull();
+    expect(
+      activeBlockingTask(plan, emptyProgress(), "19:00", "2026-12-11", "b")?.id,
+    ).toBe("b");
   });
 });
 
 describe("materialization and status", () => {
   it("adds deadline and derives passed status from progress", () => {
     const plan = planFor(1);
-    const task = materializeDailyTask(plan.days[0], emptyProgress(), "19:00");
+    const task = materializeTask(plan.days[0].tasks[0], emptyProgress(), "19:00");
     expect(task.deadlineISO).toBe(deadlineFor("2026-12-11", "19:00"));
     expect(task.status).toBe("todo");
 
     const done = completeQuickTask(
       emptyProgress(),
-      daily(plan.days[0].task),
+      daily(plan.days[0].tasks[0]),
     ).progress;
-    expect(materializeDailyTask(plan.days[0], done, "19:00").status).toBe("passed");
+    expect(materializeTask(plan.days[0].tasks[0], done, "19:00").status).toBe("passed");
   });
 
   it("does not block when there is no task for today", () => {
@@ -146,7 +215,7 @@ describe("materialization and status", () => {
 
   it("stops blocking once the task is complete", () => {
     const plan = planFor(1);
-    const done = completeQuickTask(emptyProgress(), daily(plan.days[0].task)).progress;
+    const done = completeQuickTask(emptyProgress(), daily(plan.days[0].tasks[0])).progress;
     expect(activeBlockingTask(plan, done, "19:00", "2026-12-11")).toBeNull();
   });
 
@@ -162,7 +231,7 @@ describe("materialization and status", () => {
 describe("completion gates", () => {
   it("completes quick tasks on the phone", () => {
     const result = completeQuickTask(emptyProgress(), daily(task("2026-12-11")));
-    expect(result.progress.history[0].taskId).toBe("task-2026-12-11");
+    expect(result.progress.completedTaskIds).toEqual(["task-2026-12-11"]);
   });
 
   it("rejects project completion on the phone", () => {
@@ -181,8 +250,7 @@ describe("completion gates", () => {
       score: 92,
       scoreMax: 100,
     });
-    expect(result.progress.history[0].kind).toBe("project");
-    expect(result.progress.badges).toContain("exam-ace");
+    expect(result.progress.completedTaskIds).toEqual(["project-1"]);
   });
 
   it("rejects desktop proof for quick tasks or a different day", () => {

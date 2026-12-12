@@ -38,7 +38,7 @@ public class BlockerPlugin extends Plugin {
         }
         prefs.edit()
                 .putBoolean("enabled", call.getBoolean("enabled", false))
-                .putString("deadlineTime", call.getString("deadlineTime", "19:00"))
+                .putInt("screenTimeLimitMinutes", call.getInt("screenTimeLimitMinutes", 120))
                 .putStringSet("packages", packages)
                 .putString("taskTitle", call.getString("taskTitle", "today's task"))
                 .putString("taskDate", call.getString("taskDate", ""))
@@ -116,10 +116,13 @@ public class BlockerPlugin extends Plugin {
                 (android.app.NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         result.put("notifications", manager == null || manager.areNotificationsEnabled());
         result.put("monitoring", prefs.getBoolean("monitoring", false));
+        result.put("screenTimeMinutes", BlockGate.screenTimeTodayMinutes(context));
+        result.put("screenTimeLimitMinutes", BlockGate.screenTimeLimitMinutes(context));
         result.put("blocked", enabled
                 && BlockGate.hasUsageAccess(context)
                 && BlockGate.hasTaskToday(context)
-                && BlockGate.deadlinePassed(context)
+                && !BlockGate.blockedPackages(context).isEmpty()
+                && BlockGate.screenTimeLimitPassed(context)
                 && !BlockGate.taskCompleteToday(context));
         return result;
     }

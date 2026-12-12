@@ -41,7 +41,7 @@ describe("storage migration", () => {
     expect(storage.values.get(STORAGE_KEYS.schemaVersion)).toBe(STORAGE_VERSION);
   });
 
-  it("renames pairing publicKeyPem without touching progress", async () => {
+  it("renames pairing publicKeyPem and normalizes progress", async () => {
     const storage = memoryStorage({
       [STORAGE_KEYS.pairing]: JSON.stringify({
         deviceId: "desktop-1",
@@ -54,7 +54,35 @@ describe("storage migration", () => {
     const pairing = JSON.parse(storage.values.get(STORAGE_KEYS.pairing) ?? "{}");
     expect(pairing.publicKey).toBe("old-key");
     expect(pairing.publicKeyPem).toBeUndefined();
-    expect(storage.values.get(STORAGE_KEYS.progress)).toBe(JSON.stringify({ xp: 50 }));
+    const progress = JSON.parse(storage.values.get(STORAGE_KEYS.progress) ?? "{}");
+    expect(progress.xp).toBe(50);
+    expect(progress.completedTaskIds).toEqual([]);
+    expect(progress.badges).toBeUndefined();
+    expect(progress.history).toBeUndefined();
+  });
+
+  it("migrates history entries into completed task ids", async () => {
+    const storage = memoryStorage({
+      [STORAGE_KEYS.progress]: JSON.stringify({
+        xp: 320,
+        level: 1,
+        streakDays: 4,
+        lastCompletedDate: "2026-12-10",
+        badges: ["first-pass"],
+        history: [
+          { taskId: "t1", date: "2026-12-09", xpEarned: 150, kind: "project" },
+          { taskId: "t2", date: "2026-12-10", xpEarned: 170, kind: "quick" },
+        ],
+      }),
+    });
+    await migrateStorage(storage);
+    const progress = JSON.parse(storage.values.get(STORAGE_KEYS.progress) ?? "{}");
+    expect(progress.xp).toBe(320);
+    expect(progress.streakDays).toBe(4);
+    expect(progress.lastCompletedDate).toBe("2026-12-10");
+    expect(progress.completedTaskIds).toEqual(["t1", "t2"]);
+    expect(progress.badges).toBeUndefined();
+    expect(progress.history).toBeUndefined();
   });
 
   it("does nothing on an already current store", async () => {

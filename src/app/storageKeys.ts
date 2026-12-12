@@ -1,4 +1,4 @@
-export const STORAGE_VERSION = "2";
+export const STORAGE_VERSION = "3";
 
 export const STORAGE_KEYS = {
   schemaVersion: "schemaVersion",
@@ -11,4 +11,5 @@ export const STORAGE_KEYS = {
   deviceId: "device.id",
   pairing: "pairing",
   nonces: "completion.nonces",
+  todayChoices: "todayChoices",
 } as const;

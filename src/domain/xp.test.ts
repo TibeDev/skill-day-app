@@ -12,7 +12,7 @@ describe("xp", () => {
     expect(result.xpEarned).toBe(160);
     expect(result.progress.xp).toBe(160);
     expect(result.progress.streakDays).toBe(1);
-    expect(result.progress.badges).toContain("first-pass");
+    expect(result.progress.completedTaskIds).toEqual(["t1"]);
   });
 
   it("continues a streak on the next day", () => {
@@ -48,50 +48,20 @@ describe("xp", () => {
     expect(levelForXp(1250)).toBe(3);
   });
 
-  it("awards exam ace at 90 or above", () => {
-    const result = completeTask(emptyProgress(), {
-      taskId: "exam",
-      date: "2026-12-11",
-      difficulty: "hard",
-      kind: "exam",
-      score: 90,
-    });
-    expect(result.progress.badges).toContain("exam-ace");
-    expect(result.progress.badges).toContain("first-hard");
-  });
-
-  it("stores task details and counts only projects for the project badge", () => {
+  it("keeps every completed task id", () => {
     const base = {
       xp: 0,
       level: 1,
-      streakDays: 0,
+      streakDays: 1,
       lastCompletedDate: "2026-12-10" as string | null,
-      badges: [] as string[],
-      history: Array.from({ length: 9 }, (_, index) => ({
-        taskId: `p${index}`,
-        date: "2026-12-10",
-        xpEarned: 150,
-        kind: "project" as const,
-      })),
+      completedTaskIds: ["p1", "p2"],
     };
-    const quick = completeTask(base, {
-      taskId: "quick",
-      date: "2026-12-11",
-      difficulty: "easy",
-      kind: "quick",
-      title: "Quick drill",
-    });
-    expect(quick.progress.badges).not.toContain("ten-projects");
-    expect(quick.progress.history.at(-1)?.title).toBe("Quick drill");
-
-    const project = completeTask(base, {
-      taskId: "project",
+    const result = completeTask(base, {
+      taskId: "p3",
       date: "2026-12-11",
       difficulty: "medium",
       kind: "project",
-      title: "Portfolio piece",
     });
-    expect(project.progress.badges).toContain("ten-projects");
-    expect(project.progress.history.at(-1)?.title).toBe("Portfolio piece");
+    expect(result.progress.completedTaskIds).toEqual(["p1", "p2", "p3"]);
   });
 });

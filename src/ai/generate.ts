@@ -16,6 +16,7 @@ import {
   buildPlanOutlinePrompt,
   buildProfilePrompt,
   buildTaskPrompt,
+  MANUAL_CHUNK_DAYS,
 } from "./prompts";
 import type { PlanOutline, PlanOutlineDay } from "./prompts";
 
@@ -135,7 +136,7 @@ export const agentBriefSchema = z.object({
 const plannedTaskInputSchema = plannedTaskSchema.omit({ id: true });
 export type PlannedTaskInput = z.infer<typeof plannedTaskInputSchema>;
 
-function outlineSchema(startDate: string, days: number) {
+function outlineSchema(startDate: string, days: number, optionsPerDay: number) {
   return z
     .object({
       title: z.string().min(1),
@@ -143,9 +144,15 @@ function outlineSchema(startDate: string, days: number) {
         z.object({
           index: z.number().int().min(0),
           date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-          focus: z.string().min(1),
-          kind: z.enum(["quick", "project", "exam"]),
-          difficulty: z.enum(["easy", "medium", "hard"]),
+          options: z
+            .array(
+              z.object({
+                focus: z.string().min(1),
+                kind: z.enum(["quick", "project", "exam"]),
+                difficulty: z.enum(["easy", "medium", "hard"]),
+              }),
+            )
+            .length(optionsPerDay),
         }),
       ),
     })
@@ -174,21 +181,28 @@ function outlineSchema(startDate: string, days: number) {
     });
 }
 
+function batchSlots(outlineSlice: PlanOutlineDay[]): { date: string; kind: string }[] {
+  return outlineSlice.flatMap((day) =>
+    day.options.map((option) => ({ date: day.date, kind: option.kind })),
+  );
+}
+
 function batchSchema(outlineSlice: PlanOutlineDay[]) {
+  const slots = batchSlots(outlineSlice);
   return z
     .object({
       tasks: z.array(plannedTaskInputSchema),
     })
     .superRefine((batch, ctx) => {
-      if (batch.tasks.length !== outlineSlice.length) {
+      if (batch.tasks.length !== slots.length) {
         ctx.addIssue({
           code: "custom",
           path: ["tasks"],
-          message: `Batch must contain exactly ${outlineSlice.length} tasks.`,
+          message: `Batch must contain exactly ${slots.length} tasks.`,
         });
       }
       batch.tasks.forEach((task, index) => {
-        const expected = outlineSlice[index];
+        const expected = slots[index];
         if (!expected) return;
         if (task.date !== expected.date) {
           ctx.addIssue({
@@ -230,18 +244,24 @@ export function generateAgentBrief(
 
 export function generatePlanOutline(
   provider: AiProvider,
-  input: { profile: LearnerProfile; startDate: string; days: number },
+  input: { profile: LearnerProfile; startDate: string; days: number; optionsPerDay?: number },
 ): Promise<PlanOutline> {
+  const optionsPerDay = input.optionsPerDay ?? 1;
   return runStructured(
     provider,
-    buildPlanOutlinePrompt(input),
-    outlineSchema(input.startDate, input.days),
+    buildPlanOutlinePrompt({ ...input, optionsPerDay }),
+    outlineSchema(input.startDate, input.days, optionsPerDay),
     "plan outline",
   );
 }
 
-export function parsePlanOutline(text: string, startDate: string, days: number): PlanOutline {
-  return outlineSchema(startDate, days).parse(extractJson(text));
+export function parsePlanOutline(
+  text: string,
+  startDate: string,
+  days: number,
+  optionsPerDay = 1,
+): PlanOutline {
+  return outlineSchema(startDate, days, optionsPerDay).parse(extractJson(text));
 }
 
 export function generatePlanBatch(
@@ -260,19 +280,98 @@ export function parsePlanBatch(text: string, outlineSlice: PlanOutlineDay[]): Pl
   return withIds(batchSchema(outlineSlice).parse(extractJson(text)).tasks);
 }
 
-function fullPlanSchema(startDate: string, days: number) {
+function manualChunkSchema(expectedDates: string[], optionsPerDay: number) {
+  return z
+    .object({
+      title: z.string().min(1),
+      complete: z.boolean(),
+      days: z.array(
+        z.object({
+          date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          tasks: z.array(plannedTaskInputSchema).length(optionsPerDay),
+        }),
+      ),
+    })
+    .superRefine((chunk, ctx) => {
+      if (chunk.days.length !== expectedDates.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["days"],
+          message: `Chunk must contain exactly ${expectedDates.length} days.`,
+        });
+      }
+      chunk.days.forEach((day, index) => {
+        const expected = expectedDates[index];
+        if (!expected) return;
+        if (day.date !== expected) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["days", index, "date"],
+            message: `Expected date ${expected}.`,
+          });
+        }
+        day.tasks.forEach((task, taskIndex) => {
+          if (task.date !== day.date) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["days", index, "tasks", taskIndex, "date"],
+              message: `Expected date ${day.date}.`,
+            });
+          }
+          if (!specsMatchKind({ ...task, id: "candidate" })) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["days", index, "tasks", taskIndex, "spec"],
+              message: "Task spec does not match task kind.",
+            });
+          }
+        });
+      });
+    });
+}
+
+export function parseManualPlanChunk(
+  text: string,
+  input: {
+    startDate: string;
+    fromDayIndex: number;
+    chunkDays?: number;
+    daysTotal: number;
+    optionsPerDay: number;
+  },
+): { title: string; complete: boolean; tasks: PlannedTask[]; daysReceived: number } {
+  const chunkDays = input.chunkDays ?? MANUAL_CHUNK_DAYS;
+  const expectedDates = planDates(input.startDate, input.daysTotal).slice(
+    input.fromDayIndex,
+    input.fromDayIndex + chunkDays,
+  );
+  const parsed = manualChunkSchema(expectedDates, input.optionsPerDay).parse(
+    extractJson(text),
+  );
+  const tasks = withIds(parsed.days.flatMap((day) => day.tasks));
+  return {
+    title: parsed.title,
+    complete: input.fromDayIndex + parsed.days.length >= input.daysTotal,
+    tasks,
+    daysReceived: parsed.days.length,
+  };
+}
+
+function fullPlanSchema(startDate: string, days: number, optionsPerDay: number) {
   return z
     .object({
       title: z.string().min(1),
       tasks: z.array(plannedTaskInputSchema),
     })
     .superRefine((value, ctx) => {
-      const expected = planDates(startDate, days);
-      if (value.tasks.length !== days) {
+      const expected = planDates(startDate, days).flatMap((date) =>
+        Array.from({ length: optionsPerDay }, () => date),
+      );
+      if (value.tasks.length !== expected.length) {
         ctx.addIssue({
           code: "custom",
           path: ["tasks"],
-          message: `Plan must contain exactly ${days} tasks.`,
+          message: `Plan must contain exactly ${expected.length} tasks.`,
         });
         return;
       }
@@ -297,16 +396,26 @@ function fullPlanSchema(startDate: string, days: number) {
 
 export function parseFullPlan(
   text: string,
-  input: { profile: LearnerProfile; startDate: string; days: number },
+  input: {
+    profile: LearnerProfile;
+    startDate: string;
+    days: number;
+    optionsPerDay?: number;
+  },
 ): LearningPlan {
-  const parsed = fullPlanSchema(input.startDate, input.days).parse(extractJson(text));
+  const optionsPerDay = input.optionsPerDay ?? 1;
+  const parsed = fullPlanSchema(input.startDate, input.days, optionsPerDay).parse(
+    extractJson(text),
+  );
+  const tasks = withIds(parsed.tasks);
+  const dates = planDates(input.startDate, input.days);
   return assembleLearningPlan({
     title: parsed.title,
     startDate: input.startDate,
     profileId: input.profile.id,
     sourceProfileUpdatedAt: input.profile.updatedAt ?? input.profile.createdAt,
     generatedBy: "manual",
-    tasks: withIds(parsed.tasks),
+    days: dates.map((date) => ({ date, tasks: tasks.filter((task) => task.date === date) })),
   });
 }
 
@@ -316,15 +425,18 @@ export async function generateLearningPlan(
     profile: LearnerProfile;
     startDate: string;
     days: number;
+    optionsPerDay?: number;
     generatedBy?: LearningPlan["generatedBy"];
   },
   onProgress?: (message: string) => void,
 ): Promise<LearningPlan> {
+  const optionsPerDay = input.optionsPerDay ?? 1;
   onProgress?.("Building the plan outline.");
-  const outline = await generatePlanOutline(provider, input);
+  const outline = await generatePlanOutline(provider, { ...input, optionsPerDay });
   const tasks: PlannedTask[] = [];
-  for (let index = 0; index < outline.days.length; index += 7) {
-    const slice = outline.days.slice(index, index + 7);
+  const daysPerBatch = Math.max(1, Math.floor(21 / optionsPerDay));
+  for (let index = 0; index < outline.days.length; index += daysPerBatch) {
+    const slice = outline.days.slice(index, index + daysPerBatch);
     onProgress?.(`Writing days ${index + 1}-${index + slice.length}.`);
     const batch = await generatePlanBatch(provider, {
       profile: input.profile,
@@ -339,7 +451,10 @@ export async function generateLearningPlan(
     profileId: input.profile.id,
     sourceProfileUpdatedAt: input.profile.updatedAt ?? input.profile.createdAt,
     generatedBy: input.generatedBy ?? "api",
-    tasks,
+    days: outline.days.map((day) => ({
+      date: day.date,
+      tasks: tasks.filter((task) => task.date === day.date),
+    })),
   });
   const issues = validateLearningPlan(plan);
   if (issues.length > 0) throw new AiGenerationError(issues[0]);

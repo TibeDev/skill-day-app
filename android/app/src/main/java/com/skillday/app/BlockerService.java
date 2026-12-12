@@ -113,7 +113,7 @@ public class BlockerService extends Service {
                 CHANNEL_ID,
                 "Skill Day blocking",
                 NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("Keeps app blocking active after your deadline.");
+        channel.setDescription("Keeps app blocking active until today's task is done.");
         manager.createNotificationChannel(channel);
     }
 

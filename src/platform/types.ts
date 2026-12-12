@@ -11,6 +11,8 @@ export interface StoragePort {
 export type BlockerState = {
   status: "ok" | "blocking" | "disabled";
   native: boolean;
+  screenTimeMinutes?: number;
+  screenTimeLimitMinutes?: number;
 };
 
 export type BlockerPermissions = {

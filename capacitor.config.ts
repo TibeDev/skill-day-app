@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: "Skill Day",
   webDir: "dist",
   android: {
-    allowMixedContent: false,
+    allowMixedContent: true,
   },
 };
 

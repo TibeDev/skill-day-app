@@ -13,6 +13,7 @@ use tiny_http::{Header, Method, Response, Server};
 use crate::qr_signing_key;
 
 const SYNC_TTL_SECONDS: u64 = 300;
+const SYNC_PORT: u16 = 47821;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -106,8 +107,9 @@ pub fn start(package_json: String, device_id: String) -> Result<SyncQr, String> 
     let public_key = URL_SAFE_NO_PAD.encode(key.verifying_key().to_bytes());
     let signature = sign_package(&package_json, &key);
     let token = random_token();
-    let server = Server::http((Ipv4Addr::UNSPECIFIED, 0))
-        .map_err(|error| format!("Could not start the sync server: {error}"))?;
+    let server = Server::http((Ipv4Addr::UNSPECIFIED, SYNC_PORT)).map_err(|error| {
+        format!("Could not start the sync server on port {SYNC_PORT}: {error}")
+    })?;
     let port = server
         .server_addr()
         .to_ip()

@@ -22,7 +22,7 @@ export const capacitorBlocker: BlockerPort = {
       const hasTask = Boolean(deadlineISO && taskDate);
       await BlockerNative.setConfig({
         enabled: config.enabled && hasTask,
-        deadlineTime: config.deadlineTime,
+        screenTimeLimitMinutes: config.screenTimeLimitMinutes,
         packages: config.blockedPackages,
         taskTitle: taskTitle ?? "today's task",
         taskDate: taskDate ?? "",
@@ -37,6 +37,8 @@ export const capacitorBlocker: BlockerPort = {
       return {
         status: status.blocked ? "blocking" : config.enabled && hasTask ? "ok" : "disabled",
         native: true,
+        screenTimeMinutes: status.screenTimeMinutes,
+        screenTimeLimitMinutes: status.screenTimeLimitMinutes,
       };
     } catch {
       const state = await webBlocker.apply(config, taskComplete, deadlineISO);

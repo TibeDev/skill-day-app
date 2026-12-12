@@ -3,7 +3,7 @@ import type { BlockerPermissions, BlockerSettingsTarget } from "./types";
 
 export type NativeBlockerConfig = {
   enabled: boolean;
-  deadlineTime: string;
+  screenTimeLimitMinutes: number;
   packages: string[];
   taskTitle: string;
   taskDate: string;
@@ -12,6 +12,8 @@ export type NativeBlockerConfig = {
 
 export type NativeBlockerStatus = BlockerPermissions & {
   blocked: boolean;
+  screenTimeMinutes: number;
+  screenTimeLimitMinutes: number;
 };
 
 export interface BlockerNativePlugin {

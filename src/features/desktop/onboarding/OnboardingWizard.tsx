@@ -8,38 +8,49 @@ import type {
 import { preferredFormatSchema } from "../../../domain/schemas";
 import { generateAgentBrief, selectProvider } from "../../../ai";
 import { AiSettingsPanel } from "../../settings/AiSettingsPanel";
-import { Mascot } from "../../shared/Mascot";
+import { ArrowLeft, X } from "../../shared/Icon";
 
 const STEPS = [
   "Welcome",
-  "Goals",
-  "Interests",
-  "Skills",
+  "Target",
+  "Outcome",
+  "Existing strengths",
+  "Current level",
+  "Past attempts",
+  "Why now",
   "Time",
-  "Formats",
+  "Formats and pace",
   "Constraints",
   "Review",
 ] as const;
 
-const GOAL_CHIPS = [
-  "Change career",
-  "Build a portfolio",
-  "Learn a language",
-  "Get healthier",
-  "Start a side project",
-  "Improve at work",
+const STEP_QUESTION: Record<number, string> = {
+  0: "What should the coach call you?",
+  1: "What do you want to learn or get better at?",
+  2: "What would success look like?",
+  3: "What are you already good at?",
+  4: "Where are you with your target skill right now?",
+  5: "Have you tried learning this before?",
+  6: "What makes now the right moment?",
+  7: "How much time each day?",
+  8: "How do you like to learn?",
+  9: "Anything the plan should respect?",
+  10: "Review your profile.",
+};
+
+const LEVEL_OPTIONS = [
+  "Complete beginner",
+  "Basics covered",
+  "Can practice the basics on my own",
+  "Intermediate",
+  "Advanced",
 ];
 
-const INTEREST_CHIPS = [
-  "Web development",
-  "Design",
-  "AI and data",
-  "Business",
-  "Photography",
-  "Music",
-  "Writing",
-  "Fitness",
-];
+const SKILL_LEVELS = ["Beginner", "Some practice", "Confident", "Advanced"];
+
+const SCHEDULE_OPTIONS = ["Morning", "Afternoon", "Evening", "Whenever it fits"];
+
+const PACE_OPTIONS = ["Slow and thorough", "Steady pace", "Fast and challenging"];
 
 const FORMAT_LABEL: Record<PreferredFormat, string> = {
   video: "Video",
@@ -63,27 +74,59 @@ function toggle(list: string[], value: string): string[] {
 function surveyFor(profile: LearnerProfile, planLength: number): SurveyAnswer[] {
   return [
     { id: "displayName", question: "What should the coach call you?", answer: profile.displayName },
-    { id: "goals", question: "What goals matter most?", answer: profile.goals.join(", ") },
-    { id: "interests", question: "What interests you?", answer: profile.interests.join(", ") },
-    { id: "targetSkills", question: "Which skills do you want to build?", answer: profile.targetSkills.join(", ") },
-    { id: "currentLevel", question: "What is your current level?", answer: profile.currentLevel },
+    {
+      id: "targetSkill",
+      question: "What skill do you want to learn or get better at?",
+      answer: profile.targetSkills.join(", "),
+    },
+    { id: "desiredOutcome", question: "What would success look like?", answer: profile.desiredOutcome },
+    {
+      id: "existingSkills",
+      question: "What are you already good at, and how experienced are you in each?",
+      answer: profile.existingSkills
+        .map((skill) => `${skill.name} (${skill.level || "unspecified level"})`)
+        .join(", "),
+    },
+    {
+      id: "currentLevel",
+      question: "Where are you with the target skill right now?",
+      answer: profile.currentLevel,
+    },
+    {
+      id: "pastAttempts",
+      question: "What have you tried before, and what got in the way?",
+      answer: profile.pastAttempts,
+    },
+    { id: "motivation", question: "What makes now the right moment?", answer: profile.motivation },
     { id: "dailyMinutes", question: "How many minutes per day?", answer: String(profile.dailyMinutes) },
     { id: "planLength", question: "How many days should the plan run?", answer: String(planLength) },
     { id: "formats", question: "Which formats work best?", answer: profile.preferredFormats.join(", ") },
-    { id: "constraints", question: "What constraints should the plan respect?", answer: profile.constraints },
-    { id: "motivation", question: "Why now, and what has failed before?", answer: profile.motivation },
+    { id: "pace", question: "What learning pace suits you?", answer: profile.pace },
+    { id: "scheduleNote", question: "When do you prefer to learn?", answer: profile.scheduleNote },
+    { id: "constraints", question: "What should the plan respect?", answer: profile.constraints },
   ];
 }
 
 function briefDraft(profile: LearnerProfile, planLength: number): string {
-  const goals = profile.goals.length > 0 ? profile.goals.join(", ") : "clear, practical goals";
   const skills = profile.targetSkills.length > 0 ? profile.targetSkills.join(", ") : "foundational skills";
   const formats = profile.preferredFormats.length > 0 ? profile.preferredFormats.join(", ") : "mixed formats";
+  const strengths = profile.existingSkills
+    .map((skill) => `${skill.name} (${skill.level || "unspecified level"})`)
+    .join(", ");
+  const pace = profile.pace ? `, with a learning pace described as ${profile.pace.toLowerCase()}` : "";
+  const schedule = profile.scheduleNote
+    ? `, and their preferred time of day is ${profile.scheduleNote.toLowerCase()}`
+    : "";
   return [
     `${profile.displayName || "This learner"} wants to build ${skills}.`,
-    `Their goals are ${goals}. They currently describe themselves as ${profile.currentLevel || "a beginner"}.`,
-    `They can invest about ${profile.dailyMinutes} minutes per day over ${planLength} days.`,
-    `They prefer ${formats} and work best with concrete, checkable outcomes.`,
+    profile.desiredOutcome ? `Success means ${profile.desiredOutcome}.` : "",
+    strengths ? `They are already good at ${strengths}, and the plan can build on those strengths.` : "",
+    `They currently describe themselves as ${profile.currentLevel || "a beginner"}.`,
+    profile.pastAttempts
+      ? `They have tried learning before and hit obstacles: ${profile.pastAttempts}. Avoid repeating approaches that failed.`
+      : "",
+    `They can invest about ${profile.dailyMinutes} minutes per day over ${planLength} days${schedule}.`,
+    `They prefer ${formats}${pace}. Every task should end in a concrete, checkable outcome.`,
     profile.constraints ? `Constraints: ${profile.constraints}` : "",
     profile.motivation ? `Motivation: ${profile.motivation}` : "",
   ]
@@ -100,22 +143,38 @@ export function OnboardingWizard({
   initialSettings: AiSettings;
   onComplete: (profile: LearnerProfile, settings: AiSettings) => void;
 }) {
-  const [step, setStep] = useState(initialProfile ? 7 : 0);
+  const matchedLevel =
+    LEVEL_OPTIONS.find(
+      (option) =>
+        initialProfile?.currentLevel === option ||
+        initialProfile?.currentLevel?.startsWith(`${option} — `),
+    ) ?? "";
+  const [step, setStep] = useState(initialProfile ? STEPS.length - 1 : 0);
   const [displayName, setDisplayName] = useState(initialProfile?.displayName ?? "");
-  const [goals, setGoals] = useState(initialProfile?.goals ?? []);
-  const [goalText, setGoalText] = useState("");
-  const [interests, setInterests] = useState(initialProfile?.interests ?? []);
-  const [interestText, setInterestText] = useState("");
   const [targetSkills, setTargetSkills] = useState(initialProfile?.targetSkills.join(", ") ?? "");
-  const [currentLevel, setCurrentLevel] = useState(initialProfile?.currentLevel ?? "");
+  const [desiredOutcome, setDesiredOutcome] = useState(initialProfile?.desiredOutcome ?? "");
+  const [existingSkills, setExistingSkills] = useState<Array<{ name: string; level: string }>>(
+    initialProfile?.existingSkills.length
+      ? initialProfile.existingSkills
+      : [{ name: "", level: "" }],
+  );
+  const [level, setLevel] = useState(matchedLevel);
+  const [levelDetail, setLevelDetail] = useState(
+    matchedLevel
+      ? (initialProfile?.currentLevel ?? "").slice(matchedLevel.length).replace(/^\s*—\s*/, "")
+      : (initialProfile?.currentLevel ?? ""),
+  );
+  const [pastAttempts, setPastAttempts] = useState(initialProfile?.pastAttempts ?? "");
+  const [motivation, setMotivation] = useState(initialProfile?.motivation ?? "");
+  const [scheduleNote, setScheduleNote] = useState(initialProfile?.scheduleNote ?? "");
   const [dailyMinutes, setDailyMinutes] = useState(String(initialProfile?.dailyMinutes ?? 60));
   const [planLength, setPlanLength] = useState(() => {
     const stored = initialProfile?.surveyResponses.find((answer) => answer.id === "planLength");
     return Number(stored?.answer) || 7;
   });
   const [formats, setFormats] = useState<PreferredFormat[]>(initialProfile?.preferredFormats ?? []);
+  const [pace, setPace] = useState(initialProfile?.pace ?? "");
   const [constraints, setConstraints] = useState(initialProfile?.constraints ?? "");
-  const [motivation, setMotivation] = useState(initialProfile?.motivation ?? "");
   const [brief, setBrief] = useState(
     initialProfile?.agentBrief || (initialProfile ? briefDraft(initialProfile, planLength) : ""),
   );
@@ -126,16 +185,29 @@ export function OnboardingWizard({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const composedLevel = level
+    ? levelDetail.trim()
+      ? `${level} — ${levelDetail.trim()}`
+      : level
+    : "";
+
   const profile = useMemo<LearnerProfile>(() => {
     const now = new Date().toISOString();
     return {
       id: initialProfile?.id ?? crypto.randomUUID(),
       displayName,
-      goals,
-      interests,
-      currentLevel,
+      goals: initialProfile?.goals ?? [],
+      interests: initialProfile?.interests ?? [],
+      currentLevel: composedLevel || initialProfile?.currentLevel || "",
       dailyMinutes: Number(dailyMinutes) || 60,
       targetSkills: splitList(targetSkills),
+      existingSkills: existingSkills
+        .filter((skill) => skill.name.trim())
+        .map((skill) => ({ name: skill.name.trim(), level: skill.level })),
+      desiredOutcome,
+      pastAttempts,
+      pace,
+      scheduleNote,
       preferredFormats: formats,
       constraints,
       motivation,
@@ -148,16 +220,33 @@ export function OnboardingWizard({
   }, [
     initialProfile,
     displayName,
-    goals,
-    interests,
-    currentLevel,
+    composedLevel,
     dailyMinutes,
     targetSkills,
+    existingSkills,
+    desiredOutcome,
+    pastAttempts,
+    pace,
+    scheduleNote,
     formats,
     constraints,
     motivation,
     brief,
   ]);
+
+  function addSkillRow() {
+    setExistingSkills((current) => [...current, { name: "", level: "" }]);
+  }
+
+  function updateSkillRow(index: number, patch: Partial<{ name: string; level: string }>) {
+    setExistingSkills((current) =>
+      current.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)),
+    );
+  }
+
+  function removeSkillRow(index: number) {
+    setExistingSkills((current) => current.filter((_, rowIndex) => rowIndex !== index));
+  }
 
   function next() {
     setError("");
@@ -165,13 +254,20 @@ export function OnboardingWizard({
       setError("Add a display name so the coach can address you.");
       return;
     }
-    if (step === 4 && (!Number(dailyMinutes) || planLength < 1 || planLength > 31)) {
+    if (step === 1 && !targetSkills.trim()) {
+      setError("Add the skill you want to learn.");
+      return;
+    }
+    if (step === 4 && !level) {
+      setError("Choose where you are with your target skill.");
+      return;
+    }
+    if (step === 7 && (!Number(dailyMinutes) || planLength < 1 || planLength > 31)) {
       setError("Use 1 to 31 plan days and a positive daily time.");
       return;
     }
-    if (step === 6) {
-      const filled = { ...profile, surveyResponses: surveyFor(profile, planLength) };
-      if (!brief.trim()) setBrief(briefDraft(filled, planLength));
+    if (step === STEPS.length - 2 && !brief.trim()) {
+      setBrief(briefDraft(profile, planLength));
     }
     setStep((current) => Math.min(current + 1, STEPS.length - 1));
   }
@@ -220,29 +316,35 @@ export function OnboardingWizard({
     onComplete(savedProfile, aiSettings);
   }
 
+  function canContinue(): boolean {
+    if (step === 0) return Boolean(displayName.trim());
+    if (step === 1) return Boolean(targetSkills.trim());
+    if (step === 4) return Boolean(level);
+    if (step === 7) return Boolean(Number(dailyMinutes)) && planLength >= 1 && planLength <= 31;
+    if (step === STEPS.length - 1) return Boolean(brief.trim()) && Boolean(displayName.trim());
+    return true;
+  }
+
+  const skippable = [2, 3, 5, 6, 8, 9].includes(step);
+  const progress = (step / (STEPS.length - 1)) * 100;
+
   if (savedProfile) {
     return (
-      <div className="flex flex-col gap-4">
-        <section className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-          <Mascot state="happy" />
-          <div>
-            <h2 className="text-lg font-semibold">Profile saved</h2>
-            <p className="text-sm text-slate-600">Choose how the desktop app should use AI.</p>
+      <div className="flex min-h-dvh flex-col bg-transparent">
+        <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-8">
+          <div className="bubble">
+            <h2 className="font-display text-[20px] leading-tight font-bold text-heading">
+              How should the desktop use AI?
+            </h2>
+            <p className="mt-1 text-[15px] text-muted">AI runs here. Manual paste needs no key.</p>
           </div>
-        </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">Choose how to use AI</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            API key and local CLI run on this desktop. Manual paste needs no account or key.
-          </p>
-
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {(
               [
-                ["api", "API key", "Bring your own key in the OS keychain."],
-                ["acp", "Local CLI agent", "Use an installed agent like opencode."],
-                ["manual", "Free AI chat", "Copy a prompt and paste the JSON reply."],
+                ["api", "API key", "Your key in the OS keychain."],
+                ["acp", "Local CLI agent", "An installed agent like opencode."],
+                ["manual", "Free AI chat", "Copy a prompt, paste the reply."],
               ] as const
             ).map(([value, label, description]) => (
               <button
@@ -251,304 +353,363 @@ export function OnboardingWizard({
                   setRoute(value);
                   setAiSettings({ ...aiSettings, mode: value });
                 }}
-                className={`min-h-20 rounded-xl border p-3 text-left ${
-                  route === value ? "border-indigo-500 bg-indigo-50" : "border-slate-200"
-                }`}
+                className={`tile ${route === value ? "is-selected" : ""}`}
               >
-                <span className="block font-semibold">{label}</span>
-                <span className="mt-1 block text-xs text-slate-600">{description}</span>
+                <span className="block text-[16px] font-semibold">{label}</span>
+                <span className="mt-1 block text-[13px] text-muted">{description}</span>
               </button>
             ))}
           </div>
 
-          <button
-            onClick={finish}
-            className="mt-4 min-h-12 w-full rounded-xl bg-slate-900 px-4 font-semibold text-white"
-          >
-            {route ? "Save AI route and continue" : "Skip for now"}
-          </button>
-          <p className="mt-2 text-xs text-slate-500">
-            You can change the AI route later in desktop settings.
-          </p>
-        </section>
+          {route && (
+            <div className="mt-4">
+              <AiSettingsPanel aiSettings={aiSettings} onChange={setAiSettings} />
+            </div>
+          )}
 
-        {route && <AiSettingsPanel aiSettings={aiSettings} onChange={setAiSettings} />}
-        {notice && <p className="text-sm text-emerald-700">{notice}</p>}
-        {error && <p className="text-sm text-rose-700">{error}</p>}
+          {notice && <p className="banner banner-correct mt-4 p-3 text-[15px] font-semibold">{notice}</p>}
+          {error && <p className="banner banner-incorrect mt-4 p-3 text-[15px] font-semibold">{error}</p>}
+        </main>
+
+        <footer className="sticky bottom-0 border-t-2 border-line bg-paper">
+          <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-6 py-4">
+            {!route ? (
+              <button onClick={finish} className="text-btn">
+                Skip for now
+              </button>
+            ) : (
+              <span />
+            )}
+            <button onClick={finish} className="push-btn push-btn-green">
+              {route ? "Save AI route" : "Continue"}
+            </button>
+          </div>
+        </footer>
       </div>
     );
   }
 
+  const question =
+    step === 4
+      ? `Where are you with ${splitList(targetSkills).join(", ") || "your target skill"} right now?`
+      : STEP_QUESTION[step];
+
   return (
-    <div className="flex flex-col gap-4">
-      <section className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-        <Mascot state={step === 7 ? "happy" : "encourage"} />
-        <div className="flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Step {step + 1} of {STEPS.length} · {STEPS[step]}
-          </p>
-          <div className="mt-2 flex gap-1">
-            {STEPS.map((label, index) => (
-              <span
-                key={label}
-                className={`h-1.5 flex-1 rounded-full ${index <= step ? "bg-indigo-600" : "bg-slate-200"}`}
-              />
-            ))}
+    <div className="flex min-h-dvh flex-col bg-transparent">
+      <header className="mx-auto w-full max-w-5xl px-6 pt-5">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setStep((current) => Math.max(0, current - 1))}
+            disabled={step === 0}
+            className="text-btn"
+          >
+            <ArrowLeft size={20} />
+            Back
+          </button>
+          <div className="h-4 flex-1 overflow-hidden rounded-full bg-line">
+            <div className="h-full rounded-full bg-leaf" style={{ width: `${progress}%` }} />
           </div>
+          <span className="text-[13px] text-muted">
+            {step + 1}/{STEPS.length}
+          </span>
         </div>
-      </section>
+      </header>
 
-      {step === 0 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-xl font-semibold">Build your learner profile</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Eight short steps. No AI account is needed to finish.
-          </p>
-          <label className="mt-4 block text-sm font-medium text-slate-700">
-            Display name
-            <input
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-              placeholder="Alex"
-              className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 text-base"
-            />
-          </label>
-        </section>
-      )}
+      <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-8">
+        <div className="bubble">
+          <h2 className="font-display text-[20px] leading-tight font-bold text-heading">
+            {question}
+          </h2>
+        </div>
 
-      {step === 1 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">What are your goals?</h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {GOAL_CHIPS.map((goal) => (
-              <button
-                key={goal}
-                onClick={() => setGoals(toggle(goals, goal))}
-                className={`min-h-10 rounded-full border px-3 text-sm font-medium ${
-                  goals.includes(goal)
-                    ? "border-indigo-500 bg-indigo-50 text-indigo-800"
-                    : "border-slate-300 text-slate-700"
-                }`}
-              >
-                {goal}
-              </button>
-            ))}
-          </div>
-          <label className="mt-4 block text-sm font-medium text-slate-700">
-            Add your own goals
-            <textarea
-              value={goalText}
-              onChange={(event) => setGoalText(event.target.value)}
-              onBlur={() => setGoals((current) => [...new Set([...current, ...splitList(goalText)])])}
-              rows={3}
-              placeholder="Ship a personal site, change careers…"
-              className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"
-            />
-          </label>
-        </section>
-      )}
-
-      {step === 2 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">What interests you?</h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {INTEREST_CHIPS.map((interest) => (
-              <button
-                key={interest}
-                onClick={() => setInterests(toggle(interests, interest))}
-                className={`min-h-10 rounded-full border px-3 text-sm font-medium ${
-                  interests.includes(interest)
-                    ? "border-indigo-500 bg-indigo-50 text-indigo-800"
-                    : "border-slate-300 text-slate-700"
-                }`}
-              >
-                {interest}
-              </button>
-            ))}
-          </div>
-          <label className="mt-4 block text-sm font-medium text-slate-700">
-            Add your own interests
-            <textarea
-              value={interestText}
-              onChange={(event) => setInterestText(event.target.value)}
-              onBlur={() =>
-                setInterests((current) => [...new Set([...current, ...splitList(interestText)])])
-              }
-              rows={3}
-              placeholder="Illustration, public speaking…"
-              className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"
-            />
-          </label>
-        </section>
-      )}
-
-      {step === 3 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">Target skills and level</h2>
-          <label className="mt-4 block text-sm font-medium text-slate-700">
-            Skills to build
-            <input
-              value={targetSkills}
-              onChange={(event) => setTargetSkills(event.target.value)}
-              placeholder="TypeScript, CSS, photography"
-              className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 text-base"
-            />
-          </label>
-          <label className="mt-3 block text-sm font-medium text-slate-700">
-            Current level
-            <input
-              value={currentLevel}
-              onChange={(event) => setCurrentLevel(event.target.value)}
-              placeholder="Beginner. I know some HTML."
-              className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 text-base"
-            />
-          </label>
-        </section>
-      )}
-
-      {step === 4 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">Time and plan length</h2>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="block text-sm font-medium text-slate-700">
-              Minutes per day
+        <div className="mt-4 flex flex-col gap-4">
+          {step === 0 && (
+            <label className="block text-[14px] font-semibold text-heading">
+              Display name
               <input
-                type="number"
-                min={5}
-                max={720}
-                value={dailyMinutes}
-                onChange={(event) => setDailyMinutes(event.target.value)}
-                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 text-base"
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+                placeholder="Alex"
+                className="field mt-1"
               />
             </label>
-            <label className="block text-sm font-medium text-slate-700">
-              Plan days
+          )}
+
+          {step === 1 && (
+            <label className="block text-[14px] font-semibold text-heading">
+              Target skill
               <input
-                type="number"
-                min={1}
-                max={31}
-                value={planLength}
-                onChange={(event) => setPlanLength(Number(event.target.value))}
-                className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 text-base"
+                value={targetSkills}
+                onChange={(event) => setTargetSkills(event.target.value)}
+                placeholder="Conversational Spanish, clean TypeScript, piano from zero…"
+                className="field mt-1"
               />
             </label>
-          </div>
-          <p className="mt-2 text-xs text-slate-500">Plans can run from 1 to 31 days.</p>
-        </section>
-      )}
+          )}
 
-      {step === 5 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">Preferred formats</h2>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {preferredFormatSchema.options.map((format) => (
-              <button
-                key={format}
-                onClick={() => setFormats(toggle(formats, format) as PreferredFormat[])}
-                className={`min-h-12 rounded-xl border px-3 font-medium ${
-                  formats.includes(format)
-                    ? "border-indigo-500 bg-indigo-50 text-indigo-800"
-                    : "border-slate-200 text-slate-700"
-                }`}
-              >
-                {FORMAT_LABEL[format]}
+          {step === 2 && (
+            <label className="block text-[14px] font-semibold text-heading">
+              What success looks like
+              <textarea
+                value={desiredOutcome}
+                onChange={(event) => setDesiredOutcome(event.target.value)}
+                rows={3}
+                placeholder="Hold a ten-minute conversation without switching languages. Ship one small site you are proud of…"
+                className="field mt-1 text-[15px]"
+              />
+            </label>
+          )}
+
+          {step === 3 && (
+            <>
+              {existingSkills.map((row, index) => (
+                <div key={index} className="card">
+                  <label className="block text-[14px] font-semibold text-heading">
+                    Skill
+                    <input
+                      value={row.name}
+                      onChange={(event) => updateSkillRow(index, { name: event.target.value })}
+                      placeholder="Spanish"
+                      className="field mt-1"
+                    />
+                  </label>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {SKILL_LEVELS.map((option) => (
+                      <button
+                        key={option}
+                        onClick={() => updateSkillRow(index, { level: option })}
+                        className={`tile ${row.level === option ? "is-selected" : ""}`}
+                      >
+                        <span className="text-[14px] font-semibold">{option}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {existingSkills.length > 1 && (
+                    <button onClick={() => removeSkillRow(index)} className="text-btn mt-3">
+                      <X size={16} />
+                      Remove
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button onClick={addSkillRow} className="push-btn push-btn-white push-btn-sm">
+                + Add another
               </button>
-            ))}
-          </div>
-        </section>
-      )}
+            </>
+          )}
 
-      {step === 6 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">Constraints and motivation</h2>
-          <label className="mt-4 block text-sm font-medium text-slate-700">
-            Budget, devices, schedule
-            <textarea
-              value={constraints}
-              onChange={(event) => setConstraints(event.target.value)}
-              rows={3}
-              placeholder="No paid tools. One hour after work. Phone only on weekdays."
-              className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"
-            />
-          </label>
-          <label className="mt-3 block text-sm font-medium text-slate-700">
-            Why now, and what failed before?
-            <textarea
-              value={motivation}
-              onChange={(event) => setMotivation(event.target.value)}
-              rows={3}
-              placeholder="I keep starting courses and quitting. I want a small daily win."
-              className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"
-            />
-          </label>
-        </section>
-      )}
+          {step === 4 && (
+            <>
+              <div className="grid gap-2">
+                {LEVEL_OPTIONS.map((option) => (
+                  <button
+                    key={option}
+                    onClick={() => setLevel(option)}
+                    className={`tile ${level === option ? "is-selected" : ""}`}
+                  >
+                    <span className="text-[15px] font-semibold">{option}</span>
+                  </button>
+                ))}
+              </div>
+              <label className="block text-[14px] font-semibold text-heading">
+                Any parts that already feel familiar? (optional)
+                <input
+                  value={levelDetail}
+                  onChange={(event) => setLevelDetail(event.target.value)}
+                  placeholder="I can order food and read menus."
+                  className="field mt-1"
+                />
+              </label>
+            </>
+          )}
 
-      {step === 7 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">Review your profile</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            This brief is what the plan generator will follow. Edit it directly.
-          </p>
-          <textarea
-            value={brief}
-            onChange={(event) => setBrief(event.target.value)}
-            rows={10}
-            className="mt-3 w-full rounded-xl border border-slate-300 p-3 text-sm"
-          />
-          <button
-            onClick={() => void improveBrief()}
-            disabled={busy}
-            className="mt-2 min-h-11 w-full rounded-xl bg-indigo-600 px-4 font-semibold text-white disabled:opacity-50"
-          >
-            {busy ? "Improving…" : "Improve with AI"}
+          {step === 5 && (
+            <label className="block text-[14px] font-semibold text-heading">
+              Past attempts and obstacles
+              <textarea
+                value={pastAttempts}
+                onChange={(event) => setPastAttempts(event.target.value)}
+                rows={3}
+                placeholder="Two apps and a course. Always quit around week two when drills felt pointless…"
+                className="field mt-1 text-[15px]"
+              />
+            </label>
+          )}
+
+          {step === 6 && (
+            <>
+              <label className="block text-[14px] font-semibold text-heading">
+                Why now
+                <textarea
+                  value={motivation}
+                  onChange={(event) => setMotivation(event.target.value)}
+                  rows={3}
+                  placeholder="I start a new job in two months."
+                  className="field mt-1 text-[15px]"
+                />
+              </label>
+              <div>
+                <p className="text-[14px] font-semibold text-heading">When do you like to learn?</p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {SCHEDULE_OPTIONS.map((option) => (
+                    <button
+                      key={option}
+                      onClick={() =>
+                        setScheduleNote((current) => (current === option ? "" : option))
+                      }
+                      className={`tile ${scheduleNote === option ? "is-selected" : ""}`}
+                    >
+                      <span className="text-[15px] font-semibold">{option}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {step === 7 && (
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-[14px] font-semibold text-heading">
+                Minutes per day
+                <input
+                  type="number"
+                  min={5}
+                  max={720}
+                  value={dailyMinutes}
+                  onChange={(event) => setDailyMinutes(event.target.value)}
+                  className="field mt-1"
+                />
+              </label>
+              <label className="block text-[14px] font-semibold text-heading">
+                Plan days
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={planLength}
+                  onChange={(event) => setPlanLength(Number(event.target.value))}
+                  className="field mt-1"
+                />
+              </label>
+            </div>
+          )}
+
+          {step === 8 && (
+            <>
+              <div>
+                <p className="text-[14px] font-semibold text-heading">How do you like to learn?</p>
+                <div className="mt-2 grid grid-cols-2 gap-3">
+                  {preferredFormatSchema.options.map((format) => (
+                    <button
+                      key={format}
+                      onClick={() => setFormats(toggle(formats, format) as PreferredFormat[])}
+                      className={`tile ${formats.includes(format) ? "is-selected" : ""}`}
+                    >
+                      <span className="text-[15px] font-semibold">{FORMAT_LABEL[format]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-[14px] font-semibold text-heading">What pace suits you?</p>
+                <div className="mt-2 grid gap-2">
+                  {PACE_OPTIONS.map((option) => (
+                    <button
+                      key={option}
+                      onClick={() => setPace((current) => (current === option ? "" : option))}
+                      className={`tile ${pace === option ? "is-selected" : ""}`}
+                    >
+                      <span className="text-[15px] font-semibold">{option}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {step === 9 && (
+            <label className="block text-[14px] font-semibold text-heading">
+              Budget, devices, schedule, topics to avoid
+              <textarea
+                value={constraints}
+                onChange={(event) => setConstraints(event.target.value)}
+                rows={3}
+                placeholder="No paid tools. No theory-only days. One hour after work."
+                className="field mt-1 text-[15px]"
+              />
+            </label>
+          )}
+
+          {step === 10 && (
+            <>
+              <textarea
+                value={brief}
+                onChange={(event) => setBrief(event.target.value)}
+                rows={10}
+                className="field text-[15px]"
+              />
+              <button
+                onClick={() => void improveBrief()}
+                disabled={busy}
+                className="push-btn push-btn-white w-full"
+              >
+                {busy ? "Improving…" : "Improve with AI"}
+              </button>
+              <dl className="grid gap-2 text-[13px] sm:grid-cols-2">
+                <Summary label="Name" value={displayName || "Not set"} />
+                <Summary label="Target skill" value={profile.targetSkills.join(", ") || "Not set"} />
+                <Summary label="Success looks like" value={desiredOutcome || "Not set"} />
+                <Summary
+                  label="Already good at"
+                  value={
+                    profile.existingSkills
+                      .map((skill) => `${skill.name} (${skill.level || "unspecified level"})`)
+                      .join(", ") || "Not set"
+                  }
+                />
+                <Summary label="Level in target" value={profile.currentLevel || "Not set"} />
+                <Summary label="Tried before" value={pastAttempts || "Not set"} />
+                <Summary label="Why now" value={motivation || "Not set"} />
+                <Summary label="Daily time" value={`${dailyMinutes} min`} />
+                <Summary label="Plan length" value={`${planLength} days`} />
+                <Summary
+                  label="Formats"
+                  value={formats.map((format) => FORMAT_LABEL[format]).join(", ") || "Not set"}
+                />
+                <Summary label="Pace" value={pace || "Not set"} />
+                <Summary label="Time of day" value={scheduleNote || "Not set"} />
+              </dl>
+            </>
+          )}
+        </div>
+
+        {notice && <p className="banner banner-correct mt-4 p-3 text-[15px] font-semibold">{notice}</p>}
+        {error && <p className="banner banner-incorrect mt-4 p-3 text-[15px] font-semibold">{error}</p>}
+      </main>
+
+      <footer className="sticky bottom-0 border-t-2 border-line bg-paper">
+        <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-6 py-4">
+          <button onClick={next} disabled={!skippable} className="text-btn">
+            Skip
           </button>
-          <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-            <Summary label="Goals" value={goals.join(", ") || "Not set"} />
-            <Summary label="Interests" value={interests.join(", ") || "Not set"} />
-            <Summary label="Skills" value={splitList(targetSkills).join(", ") || "Not set"} />
-            <Summary label="Daily time" value={`${dailyMinutes} min`} />
-            <Summary label="Plan length" value={`${planLength} days`} />
-            <Summary label="Formats" value={formats.map((format) => FORMAT_LABEL[format]).join(", ") || "Not set"} />
-          </dl>
           <button
-            onClick={saveReview}
-            className="mt-4 min-h-12 w-full rounded-xl bg-emerald-600 px-4 font-semibold text-white"
+            onClick={step < STEPS.length - 1 ? next : saveReview}
+            disabled={!canContinue()}
+            className="push-btn push-btn-green"
           >
-            Save profile
+            {step < STEPS.length - 1 ? "Continue" : "Save profile"}
           </button>
-        </section>
-      )}
-
-      <div className="flex gap-2">
-        <button
-          onClick={() => setStep((current) => Math.max(0, current - 1))}
-          disabled={step === 0}
-          className="min-h-12 flex-1 rounded-xl border border-slate-300 px-4 font-medium text-slate-700 disabled:opacity-40"
-        >
-          Back
-        </button>
-        {step < STEPS.length - 1 && (
-          <button
-            onClick={next}
-            className="min-h-12 flex-[2] rounded-xl bg-slate-900 px-4 font-semibold text-white"
-          >
-            Next
-          </button>
-        )}
-      </div>
-
-      {notice && <p className="text-sm text-emerald-700">{notice}</p>}
-      {error && <p className="text-sm text-rose-700">{error}</p>}
+        </div>
+      </footer>
     </div>
   );
 }
 
 function Summary({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-slate-50 px-3 py-2">
-      <dt className="text-xs uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="mt-1 font-medium text-slate-800">{value}</dd>
+    <div>
+      <dt className="text-[12px] font-semibold text-muted">{label}</dt>
+      <dd className="mt-1 text-[14px] font-semibold text-heading">{value}</dd>
     </div>
   );
 }

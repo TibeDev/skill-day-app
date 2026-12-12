@@ -14,18 +14,19 @@ function PermissionRow({
   onOpen?: () => void;
 }) {
   return (
-    <div className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-slate-50 px-4">
+    <div className="flex min-h-14 items-center justify-between gap-3 border-b-2 border-line py-2 last:border-b-0">
       <div>
-        <p className="font-medium">
-          <span className={granted ? "text-emerald-600" : "text-rose-600"}>●</span> {label}
+        <p className="flex items-center gap-2 font-semibold text-heading">
+          <span
+            aria-hidden="true"
+            className={`inline-block h-3 w-3 rounded-full ${granted ? "bg-leaf" : "bg-coral"}`}
+          />
+          {label}
         </p>
-        <p className="text-xs text-slate-500">{detail}</p>
+        <p className="text-[13px] text-muted">{detail}</p>
       </div>
       {!granted && onOpen && (
-        <button
-          onClick={onOpen}
-          className="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white"
-        >
+        <button onClick={onOpen} className="push-btn push-btn-green push-btn-sm shrink-0">
           Grant
         </button>
       )}
@@ -63,33 +64,30 @@ function NativePermissions() {
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5">
+    <section className="card">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Android blocking</h2>
+        <h2 className="font-display text-[20px] font-bold text-heading">Android blocking</h2>
         <button
           onClick={() => void refresh()}
           disabled={refreshing}
-          className="rounded-lg bg-slate-100 px-3 py-1 text-sm font-medium text-slate-700 disabled:opacity-50"
+          className="push-btn push-btn-white push-btn-sm shrink-0"
         >
           {refreshing ? "…" : "Refresh"}
         </button>
       </div>
-      <p className="mt-1 text-sm text-slate-600">
-        Needs usage access. Display over other apps improves reliability. Blocking starts after
-        your deadline while the task is unfinished.
-      </p>
+      <p className="mt-1 text-[14px] text-muted">Usage access is required. Overlay makes blocking reliable.</p>
 
-      <div className="mt-3 flex flex-col gap-2">
+      <div className="mt-2">
         <PermissionRow
           label="Usage access"
           granted={status?.usageAccess ?? false}
-          detail="Detects the foreground app. Required."
+          detail="Measures foreground app and screen time."
           onOpen={() => void open("usage")}
         />
         <PermissionRow
           label="Display over other apps"
           granted={status?.overlay ?? false}
-          detail="Reliable full-screen block screen."
+          detail="Shows the full-screen block screen."
           onOpen={() => void open("overlay")}
         />
         <PermissionRow
@@ -101,17 +99,14 @@ function NativePermissions() {
         <PermissionRow
           label="Monitoring service"
           granted={status?.monitoring ?? false}
-          detail="Running while blocking is enabled."
+          detail="Runs while blocking is enabled."
         />
       </div>
 
-      <p className="mt-3 text-xs text-slate-500">
-        Android may show the blocked app briefly before the block screen. Browser versions of
-        social sites are not blocked. Exempt Skill Day from battery optimization on aggressive
-        OEMs. You can stop the service from Android settings; this is a self-control tool, not
-        parental control.
+      <p className="mt-3 text-[13px] text-muted">
+        The blocked app may flash briefly. Browser versions are not blocked.
       </p>
-      {error && <p className="mt-2 text-sm text-rose-700">{error}</p>}
+      {error && <p className="mt-2 text-[14px] font-semibold text-coral-ink">{error}</p>}
     </section>
   );
 }
@@ -119,11 +114,10 @@ function NativePermissions() {
 export function BlockerPermissionsPanel() {
   if (platform.kind === "capacitor") return <NativePermissions />;
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5">
-      <h2 className="text-lg font-semibold">Native blocking</h2>
-      <p className="mt-1 text-sm text-slate-600">
-        Native app blocking runs in the Android build. Desktop and browser builds show simulated
-        block status only.
+    <section className="card">
+      <h2 className="font-display text-[20px] font-bold text-heading">Native blocking</h2>
+      <p className="mt-1 text-[14px] text-muted">
+        Native app blocking runs in the Android build. Desktop and browser show simulated status.
       </p>
     </section>
   );

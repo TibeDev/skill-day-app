@@ -5,6 +5,7 @@ import type { BlockConfig, DailyTask } from "./schemas";
 const config: BlockConfig = {
   enabled: true,
   deadlineTime: "19:00",
+  screenTimeLimitMinutes: 120,
   blockedPackages: ["com.instagram.android"],
 };
 

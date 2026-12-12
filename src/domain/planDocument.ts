@@ -45,6 +45,10 @@ export function planMarkdown(profile: LearnerProfile, plan: LearningPlan): strin
     "",
     "## Plan",
     "",
-    ...plan.days.flatMap((day) => [...taskLines(day.task), ""]),
+    ...plan.days.flatMap((day) => [
+      `## Day ${day.index + 1} · ${day.date}`,
+      "",
+      ...day.tasks.flatMap((task) => [...taskLines(task), ""]),
+    ]),
   ].join("\n");
 }

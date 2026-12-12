@@ -1,18 +1,23 @@
 package com.skillday.app;
 
 import android.app.AppOpsManager;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Process;
 
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
+import java.util.Calendar;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 final class BlockGate {
     static final String PREFS = "skillday_blocker";
+
+    private static long cachedAt;
+    private static long cachedMinutes;
 
     private BlockGate() {}
 
@@ -46,14 +51,47 @@ final class BlockGate {
                 && !taskCompleteToday(context);
     }
 
-    static boolean deadlinePassed(Context context) {
-        String raw = prefs(context).getString("deadlineTime", "19:00");
-        try {
-            LocalTime deadline = LocalTime.parse(raw, DateTimeFormatter.ofPattern("HH:mm"));
-            return !LocalTime.now().isBefore(deadline);
-        } catch (RuntimeException ignored) {
-            return false;
+    static int screenTimeLimitMinutes(Context context) {
+        return prefs(context).getInt("screenTimeLimitMinutes", 120);
+    }
+
+    static long screenTimeTodayMinutes(Context context) {
+        long now = System.currentTimeMillis();
+        if (now - cachedAt < 15000) return cachedMinutes;
+
+        Calendar start = Calendar.getInstance();
+        start.set(Calendar.HOUR_OF_DAY, 0);
+        start.set(Calendar.MINUTE, 0);
+        start.set(Calendar.SECOND, 0);
+        start.set(Calendar.MILLISECOND, 0);
+
+        long total = 0;
+        UsageStatsManager manager =
+                (UsageStatsManager) context.getSystemService(Context.USAGE_STATS_SERVICE);
+        if (manager != null) {
+            try {
+                List<UsageStats> stats = manager.queryUsageStats(
+                        UsageStatsManager.INTERVAL_BEST,
+                        start.getTimeInMillis(),
+                        now);
+                if (stats != null) {
+                    for (UsageStats stat : stats) {
+                        if (stat.getPackageName().equals(context.getPackageName())) continue;
+                        total += Math.max(0, stat.getTotalTimeInForeground());
+                    }
+                }
+            } catch (RuntimeException ignored) {
+            }
         }
+
+        cachedMinutes = total / 60000;
+        cachedAt = now;
+        return cachedMinutes;
+    }
+
+    static boolean screenTimeLimitPassed(Context context) {
+        int limit = screenTimeLimitMinutes(context);
+        return limit > 0 && screenTimeTodayMinutes(context) >= limit;
     }
 
     static Set<String> blockedPackages(Context context) {
@@ -66,6 +104,6 @@ final class BlockGate {
         if (!prefs(context).getBoolean("enabled", false)) return false;
         if (!hasTaskToday(context)) return false;
         if (!blockedPackages(context).contains(packageName)) return false;
-        return deadlinePassed(context) && !taskCompleteToday(context);
+        return screenTimeLimitPassed(context) && !taskCompleteToday(context);
     }
 }

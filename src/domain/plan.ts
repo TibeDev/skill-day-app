@@ -37,10 +37,15 @@ export function validateLearningPlan(plan: LearningPlan): string[] {
   plan.days.forEach((day, index) => {
     if (day.index !== index) issues.push(`Day ${index + 1} has the wrong index.`);
     if (day.date !== expectedDates[index]) issues.push(`Day ${index + 1} has a non-consecutive date.`);
-    if (day.task.date !== day.date) issues.push(`Day ${index + 1} task date does not match its day.`);
-    if (seenIds.has(day.task.id)) issues.push(`Duplicate task id ${day.task.id}.`);
-    seenIds.add(day.task.id);
-    if (!specMatchesKind(day.task)) issues.push(`Day ${index + 1} task kind does not match its spec.`);
+    if (day.tasks.length < 1 || day.tasks.length > 5) {
+      issues.push(`Day ${index + 1} must have 1 to 5 options.`);
+    }
+    day.tasks.forEach((task) => {
+      if (task.date !== day.date) issues.push(`Day ${index + 1} option date does not match its day.`);
+      if (seenIds.has(task.id)) issues.push(`Duplicate task id ${task.id}.`);
+      seenIds.add(task.id);
+      if (!specMatchesKind(task)) issues.push(`Day ${index + 1} task kind does not match its spec.`);
+    });
   });
   if (plan.profileId.length === 0) issues.push("Plan has no profile id.");
   return issues;
@@ -86,7 +91,7 @@ export function assembleLearningPlan(input: {
   profileId: string;
   sourceProfileUpdatedAt: string;
   generatedBy: LearningPlan["generatedBy"];
-  tasks: PlannedTask[];
+  days: { date: string; tasks: PlannedTask[] }[];
 }): LearningPlan {
   const plan: LearningPlan = {
     id: crypto.randomUUID(),
@@ -94,10 +99,10 @@ export function assembleLearningPlan(input: {
     title: input.title,
     createdAt: new Date().toISOString(),
     startDate: input.startDate,
-    days: input.tasks.map((task, index) => ({
-      date: task.date,
+    days: input.days.map((day, index) => ({
+      date: day.date,
       index,
-      task,
+      tasks: day.tasks,
     })),
     profileId: input.profileId,
     generatedBy: input.generatedBy,
@@ -113,19 +118,35 @@ export function planDayForDate(plan: LearningPlan, date = localDateISO()): PlanD
 }
 
 export function isTaskComplete(progress: Progress, taskId: string): boolean {
-  return progress.history.some((entry) => entry.taskId === taskId);
+  return progress.completedTaskIds.includes(taskId);
+}
+
+export function chosenTaskForDay(day: PlanDay, chosenTaskId?: string): PlannedTask | null {
+  const chosen = chosenTaskId ? day.tasks.find((task) => task.id === chosenTaskId) : undefined;
+  if (chosen) return chosen;
+  return day.tasks.length === 1 ? day.tasks[0] : null;
+}
+
+export function materializeTask(
+  task: PlannedTask,
+  progress: Progress,
+  deadlineTime: string,
+): DailyTask {
+  return {
+    ...task,
+    deadlineISO: deadlineFor(task.date, deadlineTime),
+    status: isTaskComplete(progress, task.id) ? "passed" : "todo",
+  };
 }
 
 export function materializeDailyTask(
   day: PlanDay,
   progress: Progress,
   deadlineTime: string,
-): DailyTask {
-  return {
-    ...day.task,
-    deadlineISO: deadlineFor(day.date, deadlineTime),
-    status: isTaskComplete(progress, day.task.id) ? "passed" : "todo",
-  };
+  chosenTaskId?: string,
+): DailyTask | null {
+  const task = chosenTaskForDay(day, chosenTaskId);
+  return task ? materializeTask(task, progress, deadlineTime) : null;
 }
 
 export function activeBlockingTask(
@@ -133,11 +154,12 @@ export function activeBlockingTask(
   progress: Progress,
   deadlineTime: string,
   date = localDateISO(),
+  chosenTaskId?: string,
 ): DailyTask | null {
   const day = planDayForDate(plan, date);
   if (!day) return null;
-  const task = materializeDailyTask(day, progress, deadlineTime);
-  return task.status === "passed" ? null : task;
+  const task = materializeDailyTask(day, progress, deadlineTime, chosenTaskId);
+  return task?.status === "passed" ? null : task;
 }
 
 export function requiresDesktopProof(task: Pick<PlannedTask, "kind">): boolean {
@@ -189,7 +211,7 @@ export function planDayStatus(
   progress: Progress,
   today = localDateISO(),
 ): PlanDayStatus {
-  if (isTaskComplete(progress, day.task.id)) return "done";
+  if (day.tasks.some((task) => isTaskComplete(progress, task.id))) return "done";
   if (day.date === today) return "today";
   return day.date < today ? "missed" : "upcoming";
 }

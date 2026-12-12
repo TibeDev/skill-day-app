@@ -79,11 +79,23 @@ export const plannedTaskSchema = dailyTaskSchema.omit({
 });
 export type PlannedTask = z.infer<typeof plannedTaskSchema>;
 
-export const planDaySchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  index: z.number().int().min(0),
-  task: plannedTaskSchema,
-});
+const planDayDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const planDayIndex = z.number().int().min(0);
+
+export const planDaySchema = z.union([
+  z.object({
+    date: planDayDate,
+    index: planDayIndex,
+    tasks: z.array(plannedTaskSchema).min(1).max(5),
+  }),
+  z
+    .object({
+      date: planDayDate,
+      index: planDayIndex,
+      task: plannedTaskSchema,
+    })
+    .transform((day) => ({ date: day.date, index: day.index, tasks: [day.task] })),
+]);
 export type PlanDay = z.infer<typeof planDaySchema>;
 
 export const learningPlanSchema = z.object({
@@ -123,6 +135,11 @@ export const learnerProfileSchema = z.object({
   currentLevel: z.string().default(""),
   dailyMinutes: z.number().int().positive().default(60),
   targetSkills: z.array(z.string()).default([]),
+  existingSkills: z.array(z.object({ name: z.string(), level: z.string() })).default([]),
+  desiredOutcome: z.string().default(""),
+  pastAttempts: z.string().default(""),
+  pace: z.string().default(""),
+  scheduleNote: z.string().default(""),
   preferredFormats: z.array(preferredFormatSchema).default([]),
   constraints: z.string().default(""),
   motivation: z.string().default(""),
@@ -172,6 +189,7 @@ export type Evaluation = z.infer<typeof evaluationSchema>;
 export const blockConfigSchema = z.object({
   enabled: z.boolean(),
   deadlineTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  screenTimeLimitMinutes: z.number().int().min(5).max(1440).default(120),
   blockedPackages: z.array(z.string().min(1)),
 });
 export type BlockConfig = z.infer<typeof blockConfigSchema>;
@@ -181,17 +199,7 @@ export const progressSchema = z.object({
   level: z.number().int().min(1),
   streakDays: z.number().int().min(0),
   lastCompletedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
-  badges: z.array(z.string()),
-  history: z.array(
-    z.object({
-      taskId: z.string().min(1),
-      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      xpEarned: z.number().int().min(0),
-      title: z.string().optional(),
-      difficulty: difficultySchema.optional(),
-      kind: z.enum(["project", "exam", "quick"]).optional(),
-    }),
-  ),
+  completedTaskIds: z.array(z.string().min(1)),
 });
 export type Progress = z.infer<typeof progressSchema>;
 

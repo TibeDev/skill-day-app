@@ -15,9 +15,10 @@ import { emptyProgress } from "../domain/xp";
 import { localDateISO } from "../domain/deadline";
 import {
   activeBlockingTask,
+  chosenTaskForDay,
   completeQuickTask,
   completeTaskFromProof,
-  materializeDailyTask,
+  materializeTask,
   parseLearningPlan,
   planDayForDate,
   requiresDesktopProof,
@@ -35,6 +36,7 @@ import { MobileTodayScreen } from "../features/mobile/today/MobileTodayScreen";
 import { MobilePlanScreen } from "../features/mobile/plan/MobilePlanScreen";
 import { MobileSettingsScreen } from "../features/mobile/settings/MobileSettingsScreen";
 import { ProgressScreen } from "../features/progress/ProgressScreen";
+import { Bolt, Book, Flame, Gear, Star } from "../features/shared/Icon";
 
 type Tab = "today" | "plan" | "progress" | "settings";
 
@@ -47,6 +49,7 @@ export function MobileApp() {
   const [config, setConfig] = useState<BlockConfig>(DEFAULT_CONFIG);
   const [pairing, setPairing] = useState<Pairing | null>(null);
   const [usedNonces, setUsedNonces] = useState<string[]>([]);
+  const [todayChoices, setTodayChoices] = useState<Record<string, string>>({});
   const [blocker, setBlocker] = useState<BlockerState>({ status: "disabled", native: false });
   const [linking, setLinking] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -55,7 +58,7 @@ export function MobileApp() {
     let cancelled = false;
     void (async () => {
       await migrateStorage(platform.storage);
-      const [profileRaw, planRaw, progressRaw, configRaw, pairingRaw, nonceRaw, deviceRaw] =
+      const [profileRaw, planRaw, progressRaw, configRaw, pairingRaw, nonceRaw, deviceRaw, choicesRaw] =
         await Promise.all([
           platform.storage.get(STORAGE_KEYS.profile),
           platform.storage.get(STORAGE_KEYS.plan),
@@ -64,6 +67,7 @@ export function MobileApp() {
           platform.storage.get(STORAGE_KEYS.pairing),
           platform.storage.get(STORAGE_KEYS.nonces),
           platform.storage.get(STORAGE_KEYS.deviceId),
+          platform.storage.get(STORAGE_KEYS.todayChoices),
         ]);
       if (cancelled) return;
       setProfile(parseOrDefault<LearnerProfile | null>(profileRaw, learnerProfileSchema.parse, null));
@@ -79,6 +83,22 @@ export function MobileApp() {
             return value.filter((item): item is string => typeof item === "string");
           },
           [],
+        ),
+      );
+      setTodayChoices(
+        parseOrDefault<Record<string, string>>(
+          choicesRaw,
+          (value) => {
+            if (!value || typeof value !== "object" || Array.isArray(value)) {
+              throw new Error("Expected choice map");
+            }
+            return Object.fromEntries(
+              Object.entries(value).filter(
+                (entry): entry is [string, string] => typeof entry[1] === "string",
+              ),
+            );
+          },
+          {},
         ),
       );
       const id = deviceRaw ?? crypto.randomUUID();
@@ -121,19 +141,36 @@ export function MobileApp() {
   }, [usedNonces, ready]);
 
   useEffect(() => {
+    if (!ready) return;
+    void platform.storage.set(STORAGE_KEYS.todayChoices, JSON.stringify(todayChoices));
+  }, [todayChoices, ready]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
   const today = localDateISO(now);
-  const todayTask = useMemo(() => {
-    if (!plan) return null;
-    const day = planDayForDate(plan, today);
-    return day ? materializeDailyTask(day, progress, config.deadlineTime) : null;
-  }, [plan, progress, config.deadlineTime, today]);
+  const todayDay = useMemo(
+    () => (plan ? planDayForDate(plan, today) : null),
+    [plan, today],
+  );
+  const chosenTaskId = todayChoices[today];
+  const chosenTask = useMemo(
+    () => (todayDay ? chosenTaskForDay(todayDay, chosenTaskId) : null),
+    [todayDay, chosenTaskId],
+  );
+  const choiceOptions = todayDay && !chosenTask ? todayDay.tasks : [];
+  const todayTask = useMemo(
+    () => (chosenTask ? materializeTask(chosenTask, progress, config.deadlineTime) : null),
+    [chosenTask, progress, config.deadlineTime],
+  );
   const blockingTask = useMemo(
-    () => (plan ? activeBlockingTask(plan, progress, config.deadlineTime, today) : null),
-    [plan, progress, config.deadlineTime, today],
+    () =>
+      plan
+        ? activeBlockingTask(plan, progress, config.deadlineTime, today, chosenTaskId)
+        : null,
+    [plan, progress, config.deadlineTime, today, chosenTaskId],
   );
 
   useEffect(() => {
@@ -153,7 +190,11 @@ export function MobileApp() {
     return () => {
       cancelled = true;
     };
-  }, [config, blockingTask, ready]);
+  }, [config, blockingTask, ready, now]);
+
+  function chooseTask(taskId: string) {
+    setTodayChoices((current) => ({ ...current, [today]: taskId }));
+  }
 
   function completeQuick() {
     if (!todayTask) return;
@@ -187,6 +228,7 @@ export function MobileApp() {
     setPlan(nextPlan);
     setPairing({ deviceId: device, publicKey, pairedAt: new Date().toISOString() });
     setUsedNonces([]);
+    setTodayChoices({});
     setLinking(false);
     setTab("today");
   }
@@ -197,28 +239,51 @@ export function MobileApp() {
       platform.storage.remove(STORAGE_KEYS.plan),
       platform.storage.remove(STORAGE_KEYS.pairing),
       platform.storage.remove(STORAGE_KEYS.nonces),
+      platform.storage.remove(STORAGE_KEYS.todayChoices),
     ]);
     setProfile(null);
     setPlan(null);
     setPairing(null);
     setUsedNonces([]);
+    setTodayChoices({});
     setLinking(false);
     setTab("today");
   }
 
   if (!ready) {
-    return <p className="py-10 text-center text-sm text-slate-500">Loading…</p>;
+    return <p className="py-10 text-center text-[15px] text-muted">Loading…</p>;
   }
 
   const needsLink = !profile || !plan || !pairing || linking;
+  const tabs = [
+    ["today", "Today", Star],
+    ["plan", "Plan", Book],
+    ["progress", "Progress", Bolt],
+    ["settings", "Settings", Gear],
+  ] as const;
+  const activeIndex = tabs.findIndex(([key]) => key === tab);
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col">
-      <header className="app-header sticky top-0 z-10 border-b border-slate-200 bg-slate-50/90 pb-3 backdrop-blur">
-        <h1 className="text-lg font-bold">Skill Day</h1>
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col bg-transparent">
+      <header className="app-header sticky top-0 z-10 flex items-center justify-between gap-3 bg-paper pb-3">
+        <h1 className="font-display text-[28px] leading-none font-bold text-leaf">Skill Day</h1>
+        <div className="flex items-center gap-2">
+          {progress.xp > 0 && (
+            <span className="chip chip-xp">
+              <Bolt />
+              {progress.xp}
+            </span>
+          )}
+          {progress.streakDays > 0 && (
+            <span className="chip chip-streak">
+              <Flame />
+              {progress.streakDays}
+            </span>
+          )}
+        </div>
       </header>
 
-      <main className="flex-1 px-4 py-4 pb-24">
+      <main className="flex-1 px-4 py-4 pb-28">
         {needsLink ? (
           <MobileLinkScreen
             onCancel={profile && plan && pairing && linking ? () => setLinking(false) : undefined}
@@ -228,18 +293,20 @@ export function MobileApp() {
           <MobileTodayScreen
             plan={plan}
             task={todayTask}
+            options={choiceOptions}
             progress={progress}
             config={config}
             blocker={blocker}
             now={now}
             pairingReady={Boolean(pairing)}
+            onChoose={chooseTask}
             onQuickComplete={completeQuick}
             onCompletionRaw={acceptCompletion}
           />
         ) : tab === "plan" ? (
-          <MobilePlanScreen plan={plan} progress={progress} deadlineTime={config.deadlineTime} />
+          <MobilePlanScreen plan={plan} progress={progress} />
         ) : tab === "progress" ? (
-          <ProgressScreen progress={progress} task={todayTask} />
+          <ProgressScreen progress={progress} />
         ) : (
           <MobileSettingsScreen
             config={config}
@@ -252,25 +319,30 @@ export function MobileApp() {
       </main>
 
       {!needsLink && (
-        <nav className="app-tabbar fixed bottom-0 left-1/2 z-10 flex w-full max-w-2xl -translate-x-1/2 gap-1 border-t border-slate-200 bg-white/95 pt-2 backdrop-blur">
-          {(
-            [
-              ["today", "Today"],
-              ["plan", "Plan"],
-              ["progress", "Progress"],
-              ["settings", "Settings"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              className={`min-h-12 flex-1 rounded-xl text-sm font-semibold transition ${
-                tab === key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <nav className="app-tabbar fixed bottom-0 left-1/2 z-10 w-full max-w-2xl -translate-x-1/2 border-t-2 border-line bg-paper pt-2">
+          <div className="relative flex w-full">
+            <div
+              aria-hidden
+              className="tabbar-pill absolute inset-y-0 left-0 w-1/4 rounded-2xl bg-selected"
+              style={{ transform: `translateX(${activeIndex * 100}%)` }}
+            />
+            {tabs.map(([key, label, Icon]) => {
+              const active = tab === key;
+              return (
+                <button
+                  key={key}
+                  onClick={() => setTab(key)}
+                  aria-label={label}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative z-10 flex min-h-14 flex-1 items-center justify-center rounded-xl bg-transparent ${
+                    active ? "text-selected-ink" : "text-muted"
+                  }`}
+                >
+                  <Icon size={27} />
+                </button>
+              );
+            })}
+          </div>
         </nav>
       )}
     </div>

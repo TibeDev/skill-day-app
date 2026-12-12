@@ -20,13 +20,21 @@ import { STORAGE_KEYS } from "./storageKeys";
 import { parseOrDefault } from "./parse";
 import { OnboardingWizard } from "../features/desktop/onboarding/OnboardingWizard";
 import { PlanScreen } from "../features/desktop/plan/PlanScreen";
-import { DesktopLearnScreen } from "../features/desktop/learn/DesktopLearnScreen";
+import { ReviewScreen } from "../features/desktop/review/ReviewScreen";
 import { LinkDesktopScreen } from "../features/desktop/link/LinkDesktopScreen";
 import { DesktopSettingsScreen } from "../features/desktop/settings/DesktopSettingsScreen";
+import { Book, Check, Gear, Gem } from "../features/shared/Icon";
 
-type Tab = "plan" | "learn" | "link" | "settings";
+type Tab = "plan" | "review" | "link" | "settings";
 
 const EMPTY_PROGRESS: Progress = emptyProgress();
+
+const TABS = [
+  ["plan", "Plan", Book],
+  ["review", "Review", Check],
+  ["link", "Link", Gem],
+  ["settings", "Settings", Gear],
+] as const;
 
 export function DesktopApp() {
   const [ready, setReady] = useState(false);
@@ -99,83 +107,111 @@ export function DesktopApp() {
 
   const onboarding = !profile || !profile.onboardingCompletedAt;
 
+  if (!ready) {
+    return <p className="py-10 text-center text-[15px] text-muted">Loading…</p>;
+  }
+
+  if (onboarding) {
+    return (
+      <OnboardingWizard
+        initialProfile={profile}
+        initialSettings={aiSettings}
+        onComplete={(nextProfile, nextSettings) => {
+          setProfile(nextProfile);
+          setAiSettings(nextSettings);
+        }}
+      />
+    );
+  }
+
+  const activeIndex = TABS.findIndex(([key]) => key === tab);
+
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col">
-      <header className="app-header sticky top-0 z-10 border-b border-slate-200 bg-slate-50/90 pb-3 backdrop-blur">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-lg font-bold">Skill Day Desktop</h1>
-          {profile?.displayName ? (
-            <span className="text-sm text-slate-500">{profile.displayName}</span>
-          ) : null}
-        </div>
-      </header>
-
-      <main className="flex-1 px-4 py-4 pb-24">
-        {!ready ? (
-          <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
-        ) : onboarding ? (
-          <OnboardingWizard
-            initialProfile={profile}
-            initialSettings={aiSettings}
-            onComplete={(nextProfile, nextSettings) => {
-              setProfile(nextProfile);
-              setAiSettings(nextSettings);
-            }}
-          />
-        ) : tab === "plan" ? (
-          <PlanScreen profile={profile} plan={plan} aiSettings={aiSettings} onPlan={setPlan} />
-        ) : tab === "learn" ? (
-          plan ? (
-            <DesktopLearnScreen
-              plan={plan}
-              progress={EMPTY_PROGRESS}
-              aiSettings={aiSettings}
-              evaluations={evaluations}
-              onEvaluation={(evaluation) =>
-                setEvaluations((current) => [evaluation, ...current].slice(0, 100))
-              }
-            />
-          ) : (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5">
-              <h2 className="text-lg font-semibold">No plan yet</h2>
-              <p className="mt-1 text-sm text-slate-600">Generate a plan in the Plan tab first.</p>
-            </section>
-          )
-        ) : tab === "link" ? (
-          <LinkDesktopScreen profile={profile} plan={plan} deviceId={deviceId} />
-        ) : (
-          <DesktopSettingsScreen
-            profile={profile}
-            plan={plan}
-            aiSettings={aiSettings}
-            onAiChange={setAiSettings}
-            onReset={resetSetup}
-          />
-        )}
-      </main>
-
-      {!onboarding && (
-        <nav className="app-tabbar fixed bottom-0 left-1/2 z-10 flex w-full max-w-3xl -translate-x-1/2 gap-1 border-t border-slate-200 bg-white/95 pt-2 backdrop-blur">
-          {(
-            [
-              ["plan", "Plan"],
-              ["learn", "Learn"],
-              ["link", "Link"],
-              ["settings", "Settings"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              className={`min-h-12 flex-1 rounded-xl text-sm font-semibold transition ${
-                tab === key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+    <div className="flex min-h-dvh bg-transparent">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r-2 border-line bg-paper py-5 md:flex">
+        <h1 className="px-5 pb-5 font-display text-[28px] leading-none font-bold text-leaf">Skill Day</h1>
+        <nav className="flex flex-col">
+          {TABS.map(([key, label, Icon]) => {
+            const active = tab === key;
+            return (
+              <button
+                key={key}
+                onClick={() => setTab(key)}
+                aria-current={active ? "page" : undefined}
+                className={`nav-item ${active ? "nav-item-active" : ""}`}
+              >
+                <Icon size={22} />
+                {label}
+              </button>
+            );
+          })}
         </nav>
-      )}
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="app-header sticky top-0 z-10 flex items-center border-b-2 border-line bg-paper pb-3 md:hidden">
+          <h1 className="font-display text-[24px] leading-none font-bold text-leaf">Skill Day</h1>
+        </header>
+
+        <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 pb-28 md:px-6 md:py-8">
+          {tab === "plan" ? (
+            <PlanScreen profile={profile} plan={plan} aiSettings={aiSettings} onPlan={setPlan} />
+          ) : tab === "review" ? (
+            plan ? (
+              <ReviewScreen
+                plan={plan}
+                progress={EMPTY_PROGRESS}
+                aiSettings={aiSettings}
+                evaluations={evaluations}
+                onEvaluation={(evaluation) =>
+                  setEvaluations((current) => [evaluation, ...current].slice(0, 100))
+                }
+              />
+            ) : (
+              <section className="card">
+                <h2 className="font-display text-[20px] font-bold text-heading">No plan yet</h2>
+                <p className="mt-1 text-[15px] text-muted">Generate a plan in the Plan tab first.</p>
+              </section>
+            )
+          ) : tab === "link" ? (
+            <LinkDesktopScreen profile={profile} plan={plan} deviceId={deviceId} />
+          ) : (
+            <DesktopSettingsScreen
+              profile={profile}
+              plan={plan}
+              aiSettings={aiSettings}
+              onAiChange={setAiSettings}
+              onReset={resetSetup}
+            />
+          )}
+        </main>
+      </div>
+
+      <nav className="app-tabbar fixed bottom-0 left-1/2 z-10 w-full max-w-3xl -translate-x-1/2 border-t-2 border-line bg-paper pt-2 md:hidden">
+        <div className="relative flex w-full">
+          <div
+            aria-hidden
+            className="tabbar-pill absolute inset-y-0 left-0 w-1/4 rounded-2xl bg-selected"
+            style={{ transform: `translateX(${activeIndex * 100}%)` }}
+          />
+          {TABS.map(([key, label, Icon]) => {
+            const active = tab === key;
+            return (
+              <button
+                key={key}
+                onClick={() => setTab(key)}
+                aria-label={label}
+                aria-current={active ? "page" : undefined}
+                className={`relative z-10 flex min-h-14 flex-1 items-center justify-center rounded-xl bg-transparent ${
+                  active ? "text-selected-ink" : "text-muted"
+                }`}
+              >
+                <Icon size={27} />
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

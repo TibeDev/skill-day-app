@@ -33,4 +33,13 @@ describe("schemas", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("defaults an old config to a 120 minute screen-time limit", () => {
+    const result = blockConfigSchema.parse({
+      enabled: true,
+      deadlineTime: "19:00",
+      blockedPackages: ["com.instagram.android"],
+    });
+    expect(result.screenTimeLimitMinutes).toBe(120);
+  });
 });

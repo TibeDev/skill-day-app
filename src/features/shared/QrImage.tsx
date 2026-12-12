@@ -18,7 +18,7 @@ export function QrImage({ value, size = 240 }: { value: string; size?: number })
       ref={canvas}
       width={size}
       height={size}
-      className="mx-auto rounded-xl bg-white"
+      className="mx-auto h-auto max-w-full rounded-xl border-2 border-line bg-white"
       aria-label="QR code"
     />
   );

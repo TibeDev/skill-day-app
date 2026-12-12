@@ -76,20 +76,18 @@ export function AiSettingsPanel({ aiSettings, onChange }: Props) {
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5">
-      <h2 className="text-lg font-semibold">AI provider</h2>
-      <p className="mt-1 text-sm text-slate-600">
-        Bring your own key. The key goes to the OS keychain, never app storage.
-      </p>
+    <section className="card">
+      <h2 className="font-display text-[20px] font-bold text-heading">AI provider</h2>
+      <p className="mt-1 text-[14px] text-muted">The key goes to the OS keychain, never app storage.</p>
 
-      <label className="mt-4 block text-sm font-medium text-slate-700">
+      <label className="mt-4 block text-[14px] font-semibold text-heading">
         Mode
         <select
           value={aiSettings.mode}
           onChange={(event) =>
             onChange({ ...aiSettings, mode: event.target.value as AiSettings["mode"] })
           }
-          className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base"
+          className="field mt-1"
         >
           <option value="api">API key (desktop)</option>
           <option value="acp">Local CLI agent (desktop)</option>
@@ -99,12 +97,12 @@ export function AiSettingsPanel({ aiSettings, onChange }: Props) {
 
       {aiSettings.mode === "api" && (
         <>
-          <label className="mt-3 block text-sm font-medium text-slate-700">
+          <label className="mt-3 block text-[14px] font-semibold text-heading">
             Provider
             <select
               value={providerId}
               onChange={(event) => pickProvider(event.target.value)}
-              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base"
+              className="field mt-1"
             >
               {PROVIDER_PRESETS.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -114,31 +112,31 @@ export function AiSettingsPanel({ aiSettings, onChange }: Props) {
             </select>
           </label>
 
-          <label className="mt-3 block text-sm font-medium text-slate-700">
+          <label className="mt-3 block text-[14px] font-semibold text-heading">
             Base URL
             <input
               value={aiSettings.baseUrl ?? ""}
               onChange={(event) => onChange({ ...aiSettings, baseUrl: event.target.value })}
               placeholder="https://api.openai.com/v1"
-              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
+              className="field mt-1"
             />
           </label>
 
-          <label className="mt-3 block text-sm font-medium text-slate-700">
+          <label className="mt-3 block text-[14px] font-semibold text-heading">
             Model
             <input
               value={aiSettings.model ?? ""}
               onChange={(event) => onChange({ ...aiSettings, model: event.target.value })}
               placeholder="gpt-4o-mini"
-              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
+              className="field mt-1"
             />
           </label>
 
           {platform.kind === "tauri" && needsKey && (
-            <div className="mt-4 border-t border-slate-200 pt-4">
+            <div className="mt-4 border-t-2 border-line pt-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-800">API key</h3>
-                <span className="text-xs font-medium text-slate-500">
+                <h3 className="text-[15px] font-semibold text-heading">API key</h3>
+                <span className="text-[13px] text-muted">
                   {keyStatus === "saved"
                     ? "Saved in keychain"
                     : keyStatus === "missing"
@@ -152,12 +150,12 @@ export function AiSettingsPanel({ aiSettings, onChange }: Props) {
                   value={keyInput}
                   onChange={(event) => setKeyInput(event.target.value)}
                   placeholder="Paste API key"
-                  className="min-h-11 flex-1 rounded-xl border border-slate-300 px-3 text-base"
+                  className="field flex-1"
                 />
                 <button
                   onClick={saveKey}
                   disabled={keyBusy || !keyInput.trim()}
-                  className="min-h-11 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-50"
+                  className="push-btn push-btn-sm push-btn-green shrink-0"
                 >
                   Save
                 </button>
@@ -166,29 +164,29 @@ export function AiSettingsPanel({ aiSettings, onChange }: Props) {
                 <button
                   onClick={removeKey}
                   disabled={keyBusy}
-                  className="mt-2 text-sm font-medium text-rose-700"
+                  className="text-btn mt-2 text-coral-ink"
                 >
                   Remove saved key
                 </button>
               )}
-              {keyError && <p className="mt-2 text-sm text-rose-700">{keyError}</p>}
+              {keyError && <p className="mt-2 text-[14px] font-semibold text-coral-ink">{keyError}</p>}
             </div>
           )}
         </>
       )}
 
       {aiSettings.mode === "acp" && (
-        <div className="mt-4 border-t border-slate-200 pt-4">
-          <label className="block text-sm font-medium text-slate-700">
+        <div className="mt-4 border-t-2 border-line pt-4">
+          <label className="block text-[14px] font-semibold text-heading">
             Command
             <input
               value={aiSettings.acpCommand ?? ""}
               onChange={(event) => onChange({ ...aiSettings, acpCommand: event.target.value })}
               placeholder="opencode"
-              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
+              className="field mt-1"
             />
           </label>
-          <label className="mt-3 block text-sm font-medium text-slate-700">
+          <label className="mt-3 block text-[14px] font-semibold text-heading">
             Arguments
             <input
               value={(aiSettings.acpArgs ?? []).join(" ")}
@@ -199,28 +197,26 @@ export function AiSettingsPanel({ aiSettings, onChange }: Props) {
                 })
               }
               placeholder="run"
-              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
+              className="field mt-1"
             />
           </label>
-          <p className="mt-2 text-xs text-slate-500">
-            The prompt is appended as the last argument. Runs in a temp folder with a 180s timeout.
-            Examples: opencode / run; claude / -p; codex / exec.
+          <p className="mt-2 text-[13px] text-muted">
+            The prompt is appended last. 180s timeout. Examples: opencode / run; claude / -p.
           </p>
         </div>
       )}
 
       {aiSettings.mode === "manual" && (
-        <p className="mt-4 text-sm text-slate-600">
+        <p className="mt-4 text-[14px] text-muted">
           Copy a generated prompt into any chat model, then paste its JSON reply back.
         </p>
       )}
 
       {platform.kind !== "tauri" && aiSettings.mode !== "manual" && (
-        <p className="mt-4 text-sm text-slate-600">
+        <p className="mt-4 text-[14px] text-muted">
           API and CLI calls run in the desktop app only. Use manual paste here.
         </p>
       )}
-
     </section>
   );
 }

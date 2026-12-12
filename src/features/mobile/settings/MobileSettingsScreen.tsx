@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { BlockConfig, Pairing } from "../../../domain/schemas";
 import { BlockerPermissionsPanel } from "../../settings/BlockerPermissionsPanel";
+import { X } from "../../shared/Icon";
 
 const COMMON_APPS = [
   { package: "com.instagram.android", label: "Instagram" },
@@ -44,8 +45,16 @@ export function MobileSettingsScreen({
     setCustom("");
   }
 
+  function updateLimit(value: number) {
+    if (!Number.isFinite(value)) return;
+    onChange({
+      ...config,
+      screenTimeLimitMinutes: Math.min(1440, Math.max(5, value)),
+    });
+  }
+
   async function disconnect() {
-    if (!window.confirm("Disconnect the desktop? The plan and profile are removed, progress history is kept.")) {
+    if (!window.confirm("Disconnect the desktop? The plan and profile are removed, progress is kept.")) {
       return;
     }
     setBusy(true);
@@ -58,55 +67,70 @@ export function MobileSettingsScreen({
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-lg font-semibold">Deadline and blocking</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Blocking runs only on a scheduled day whose task is not complete.
-        </p>
+      <section className="card">
+        <h2 className="font-display text-[20px] font-bold text-heading">Screen time</h2>
+        <p className="mt-1 text-[14px] text-muted">Blocks when the limit is hit and today's task is unfinished.</p>
 
-        <label className="mt-4 flex min-h-12 items-center justify-between gap-3 rounded-xl bg-slate-50 px-4">
-          <span className="font-medium">Enable blocking</span>
+        <label className="mt-3 flex min-h-14 items-center justify-between gap-3 border-b-2 border-line py-3">
+          <span className="font-semibold text-heading">Enable blocking</span>
           <input
             type="checkbox"
             checked={config.enabled}
             onChange={(event) => onChange({ ...config, enabled: event.target.checked })}
-            className="h-6 w-6 accent-emerald-600"
+            className="h-7 w-7 accent-leaf"
           />
         </label>
 
-        <label className="mt-3 flex min-h-12 items-center justify-between gap-3 rounded-xl bg-slate-50 px-4">
-          <span className="font-medium">Daily deadline</span>
+        <label className="flex min-h-14 items-center justify-between gap-3 border-b-2 border-line py-3">
+          <span className="font-semibold text-heading">Daily limit</span>
+          <span className="flex items-baseline gap-2">
+            <input
+              type="number"
+              min={5}
+              max={1440}
+              step={5}
+              value={config.screenTimeLimitMinutes}
+              onChange={(event) => updateLimit(Number(event.target.value))}
+              className="field w-24 text-center font-display text-[22px] font-bold text-heading"
+            />
+            <span className="text-[14px] font-semibold text-muted">min</span>
+          </span>
+        </label>
+
+        <label className="flex min-h-14 items-center justify-between gap-3 py-3">
+          <span className="font-semibold text-heading">Task deadline</span>
           <input
             type="time"
             value={config.deadlineTime}
             onChange={(event) =>
               onChange({ ...config, deadlineTime: event.target.value || config.deadlineTime })
             }
-            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-base"
+            className="field w-auto font-semibold"
           />
         </label>
       </section>
 
       <BlockerPermissionsPanel />
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-lg font-semibold">Blocked apps</h2>
-        <p className="mt-1 text-sm text-slate-600">Package names only. Nothing leaves this device.</p>
-        <div className="mt-3 flex flex-col gap-2">
+      <section className="card">
+        <h2 className="font-display text-[20px] font-bold text-heading">Blocked apps</h2>
+        <p className="mt-1 text-[14px] text-muted">Package names only. Nothing leaves this device.</p>
+
+        <div className="mt-2">
           {COMMON_APPS.map((app) => (
             <label
               key={app.package}
-              className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-4"
+              className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-b-2 border-line py-2"
             >
               <span>
-                <span className="block font-medium">{app.label}</span>
-                <span className="block text-xs text-slate-500">{app.package}</span>
+                <span className="block font-semibold text-heading">{app.label}</span>
+                <span className="block text-[13px] text-muted">{app.package}</span>
               </span>
               <input
                 type="checkbox"
                 checked={config.blockedPackages.includes(app.package)}
                 onChange={() => togglePackage(app.package)}
-                className="h-6 w-6 accent-emerald-600"
+                className="h-7 w-7 accent-leaf"
               />
             </label>
           ))}
@@ -115,19 +139,22 @@ export function MobileSettingsScreen({
         {config.blockedPackages.filter(
           (entry) => !COMMON_APPS.some((app) => app.package === entry),
         ).length > 0 && (
-          <div className="mt-4">
-            <h3 className="text-sm font-semibold text-slate-800">Custom packages</h3>
+          <div className="mt-3">
+            <h3 className="text-[14px] font-semibold text-muted">Custom packages</h3>
             <div className="mt-2 flex flex-wrap gap-2">
               {config.blockedPackages
                 .filter((entry) => !COMMON_APPS.some((app) => app.package === entry))
                 .map((entry) => (
                   <button
                     key={entry}
+                    type="button"
                     onClick={() => togglePackage(entry)}
-                    className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700"
+                    className="flex items-center gap-1 rounded-full border-2 border-line px-3 py-1 text-[13px] font-semibold text-muted hover:border-[#c9c9c9]"
+                    aria-label={`Remove ${entry}`}
                     title="Remove"
                   >
-                    {entry} ×
+                    {entry}
+                    <X size={14} />
                   </button>
                 ))}
             </div>
@@ -142,21 +169,18 @@ export function MobileSettingsScreen({
               if (event.key === "Enter") addCustom();
             }}
             placeholder="com.example.app"
-            className="min-h-11 flex-1 rounded-xl border border-slate-300 px-3 text-base"
+            className="field flex-1"
           />
-          <button
-            onClick={addCustom}
-            className="min-h-11 rounded-xl bg-slate-900 px-4 font-semibold text-white"
-          >
+          <button onClick={addCustom} className="push-btn push-btn-green push-btn-sm shrink-0">
             Add
           </button>
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-lg font-semibold">Linked desktop</h2>
+      <section className="card">
+        <h2 className="font-display text-[20px] font-bold text-heading">Linked desktop</h2>
         {pairing ? (
-          <p className="mt-2 break-all rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+          <p className="mt-2 break-all text-[13px] text-muted">
             Device: {pairing.deviceId}
             <br />
             Key: {pairing.publicKey.slice(0, 24)}…
@@ -164,29 +188,26 @@ export function MobileSettingsScreen({
             Linked: {new Date(pairing.pairedAt).toLocaleString()}
           </p>
         ) : (
-          <p className="mt-2 text-sm text-slate-600">No desktop linked.</p>
+          <p className="mt-2 text-[14px] text-muted">No desktop linked.</p>
         )}
-        <button
-          onClick={onRelink}
-          className="mt-3 min-h-11 w-full rounded-xl bg-slate-900 px-4 font-semibold text-white"
-        >
+        <button onClick={onRelink} className="push-btn push-btn-green mt-3 w-full">
           Link a new plan
         </button>
         <button
           onClick={() => void disconnect()}
           disabled={busy || !pairing}
-          className="mt-2 min-h-11 w-full rounded-xl border border-rose-300 px-4 font-semibold text-rose-700 disabled:opacity-50"
+          className="push-btn push-btn-coral mt-2 w-full"
         >
           {busy ? "Disconnecting…" : "Disconnect desktop"}
         </button>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-lg font-semibold">About</h2>
-        <p className="mt-1 text-sm text-slate-600">Skill Day 0.1.0</p>
-        <p className="mt-2 text-xs text-slate-500">
-          All plan, progress, and blocklist data stays on this device. Completion QRs are signed on
-          desktop and verified here.
+      <section className="card">
+        <h2 className="font-display text-[20px] font-bold text-heading">About</h2>
+        <p className="mt-1 text-[14px] text-muted">Skill Day 0.1.0</p>
+        <p className="mt-1 text-[13px] text-muted">
+          Plan, progress, and blocklist data stay on this device. Completion QRs are signed on desktop
+          and verified here.
         </p>
       </section>
     </div>
