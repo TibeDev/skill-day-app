@@ -57,7 +57,7 @@ export function PlanScreen({
   async function copy(value: string) {
     try {
       await platform.clipboard.write(value);
-      setNotice("Prompt copied.");
+      setNotice("Prompt copied. Paste it into your AI assistant.");
     } catch {
       setNotice("Copy failed. Select the prompt text manually.");
     }
@@ -100,7 +100,7 @@ export function PlanScreen({
       ),
     );
     setError("");
-    setNotice("Copy the prompt. Then copy the reply and tap Use clipboard reply.");
+    setNotice("Copy the prompt, paste it into your AI assistant, then use the reply.");
   }
 
   async function useClipboardReply() {
@@ -109,11 +109,11 @@ export function PlanScreen({
     try {
       reply = await platform.clipboard.read();
     } catch {
-      setError("Clipboard read failed. Copy the agent reply, then try again.");
+      setError("Could not read the clipboard. Copy the AI reply, then try again.");
       return;
     }
     if (!reply.trim()) {
-      setError("Clipboard empty. Copy the agent reply first.");
+      setError("The clipboard is empty. Copy the AI reply first.");
       return;
     }
     try {
@@ -153,10 +153,12 @@ export function PlanScreen({
       )}
 
       <section className="card">
-        <h2 className="font-display text-[20px] font-bold text-heading">Learning plan</h2>
-        <p className="mt-1 text-[14px] text-muted">One to five options per day. Plans run 1 to 31 days.</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-4">
-          <label className="block text-[14px] font-semibold text-heading">
+        <h2 className="font-display text-[20px] font-bold text-heading">Set up your plan</h2>
+        <p className="mt-1 text-[15px] text-muted">
+          Pick the dates and how much time you have. You can change this later.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <label className="block text-[16px] font-semibold text-heading">
             Start date
             <input
               type="date"
@@ -165,71 +167,76 @@ export function PlanScreen({
               className="field mt-1"
             />
           </label>
-          <label className="block text-[14px] font-semibold text-heading">
-            Plan length
+          <label className="block text-[16px] font-semibold text-heading">
+            How many days?
             <input
               type="number"
               min={1}
               max={31}
+              inputMode="numeric"
               value={days}
               onChange={(event) => setDays(Number(event.target.value))}
               className="field mt-1"
             />
           </label>
-          <label className="block text-[14px] font-semibold text-heading">
+          <label className="block text-[16px] font-semibold text-heading">
             Minutes per day
             <input
               type="number"
               min={5}
               max={720}
+              step={5}
+              inputMode="numeric"
               value={dailyMinutes}
               onChange={(event) => setDailyMinutes(Number(event.target.value))}
               className="field mt-1"
             />
           </label>
-          <div className="text-[14px] font-semibold text-heading">
-            Options per day
-            <div className="segmented mt-1">
-              {[1, 2, 3, 4, 5].map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  onClick={() => setOptionsPerDay(count)}
-                  className={`segmented-item ${optionsPerDay === count ? "is-active" : ""}`}
-                >
-                  {count}
-                </button>
-              ))}
-            </div>
+        </div>
+        <div className="mt-4">
+          <p className="text-[16px] font-semibold text-heading">Tasks to choose from each day</p>
+          <p className="mt-1 text-[14px] text-muted">You only have to do one per day.</p>
+          <div className="segmented mt-2" role="group" aria-label="Tasks to choose from each day">
+            {[1, 2, 3, 4, 5].map((count) => (
+              <button
+                key={count}
+                type="button"
+                aria-pressed={optionsPerDay === count}
+                onClick={() => setOptionsPerDay(count)}
+                className={`segmented-item ${optionsPerDay === count ? "is-active" : ""}`}
+              >
+                {count}
+              </button>
+            ))}
           </div>
         </div>
-        <button onClick={startManual} className="push-btn push-btn-green mt-4 w-full">
-          Create plan prompt
+        <button onClick={startManual} className="push-btn mt-4 w-full">
+          Create my plan
         </button>
       </section>
 
       {manual && (
         <section className="card">
-          <h3 className="font-display text-[20px] font-bold text-heading">Manual plan</h3>
-          <p className="mt-1 text-[14px] text-muted">All {days} days in one reply.</p>
-          <h4 className="mt-3 text-[15px] font-semibold text-heading">Task prompt</h4>
+          <h3 className="font-display text-[20px] font-bold text-heading">Make your plan</h3>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-[15px] text-muted">
+            <li>Copy the prompt below.</li>
+            <li>Paste it into your AI assistant and send it.</li>
+            <li>Copy the whole reply, then tap "Use the AI reply".</li>
+          </ol>
           <AutoTextarea
             readOnly
             value={manualPrompt}
             rows={10}
-            className="field code-pane mt-2 font-mono text-[13px]"
+            className="field code-pane mt-3 font-mono text-[13px]"
           />
-          <button onClick={() => void copy(manualPrompt)} className="push-btn push-btn-green mt-2 w-full">
+          <button onClick={() => void copy(manualPrompt)} className="push-btn mt-2 w-full">
             Copy prompt
           </button>
-          <button
-            onClick={() => void useClipboardReply()}
-            className="push-btn push-btn-green mt-2 w-full"
-          >
-            Use clipboard reply
+          <button onClick={() => void useClipboardReply()} className="push-btn mt-2 w-full">
+            Use the AI reply
           </button>
-          <p className="mt-2 text-[13px] text-muted">
-            Copy the agent reply first. Wrong dates or counts are rejected with the exact error.
+          <p className="mt-2 text-[14px] text-muted">
+            This asks for all {days} days at once. If the reply is wrong, you will see what to fix.
           </p>
         </section>
       )}
@@ -237,8 +244,8 @@ export function PlanScreen({
       {plan && !fresh && (
         <section className="card">
           <h2 className="font-display text-[22px] leading-tight font-bold text-heading">{plan.title}</h2>
-          <p className="mt-1 font-mono text-[12px] text-muted">
-            {plan.days.length} days · {plan.days[0]?.tasks.length ?? 0} options/day · via{" "}
+          <p className="mt-1 text-[14px] text-muted">
+            {plan.days.length} days · {plan.days[0]?.tasks.length ?? 0} tasks per day · made with{" "}
             {GENERATED_BY_LABEL[plan.generatedBy]}
           </p>
         </section>

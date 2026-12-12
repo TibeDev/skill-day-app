@@ -6,7 +6,15 @@ const DIFFICULTY_COLOR: Record<DailyTask["difficulty"], string> = {
   hard: "text-coral-ink",
 };
 
-export function TaskDetails({ task, flat = false }: { task: DailyTask; flat?: boolean }) {
+export function TaskDetails({
+  task,
+  flat = false,
+  showTitle = true,
+}: {
+  task: DailyTask;
+  flat?: boolean;
+  showTitle?: boolean;
+}) {
   return (
     <section className={flat ? "task-details" : "card"}>
       <div className="flex items-start justify-between gap-3">
@@ -14,7 +22,11 @@ export function TaskDetails({ task, flat = false }: { task: DailyTask; flat?: bo
           <span className={`chip ${DIFFICULTY_COLOR[task.difficulty]}`}>
             {task.difficulty} · {task.kind}
           </span>
-          <h2 className="mt-1 font-display text-[20px] leading-tight font-bold text-heading">{task.title}</h2>
+          {showTitle && (
+            <h2 className="mt-1 font-display text-[20px] leading-tight font-bold text-heading">
+              {task.title}
+            </h2>
+          )}
         </div>
         <span className="chip shrink-0 text-muted">{task.estMinutes} min</span>
       </div>

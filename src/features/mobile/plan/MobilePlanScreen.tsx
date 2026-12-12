@@ -1,8 +1,9 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import type { LearningPlan, Progress } from "../../../domain/schemas";
 import { localDateISO } from "../../../domain/deadline";
 import { materializeTask, planDayStatus } from "../../../domain/plan";
 import { TaskDetails } from "../../shared/TaskDetails";
+import { formatDay } from "../../shared/formatDate";
 import { Check, Lock, Star } from "../../shared/Icon";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -26,18 +27,11 @@ export function MobilePlanScreen({
     setExpanded((current) => (current === date ? null : date));
   }
 
-  function rowKey(event: KeyboardEvent, date: string) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      toggle(date);
-    }
-  }
-
   return (
     <div className="flex flex-col gap-4">
       <div>
         <h2 className="font-display text-[20px] font-bold text-heading">Your plan</h2>
-        <p className="mt-1 text-[14px] text-muted">
+        <p className="mt-1 text-[15px] text-muted">
           {plan.days.length} days · {plan.title}
         </p>
       </div>
@@ -49,13 +43,12 @@ export function MobilePlanScreen({
           const open = expanded === day.date && !locked;
           return (
             <div key={day.date} className="border-b border-hairline">
-              <div
-                role="button"
-                tabIndex={locked ? -1 : 0}
+              <button
+                type="button"
+                disabled={locked}
                 aria-expanded={locked ? undefined : open}
-                onClick={locked ? undefined : () => toggle(day.date)}
-                onKeyDown={locked ? undefined : (event) => rowKey(event, day.date)}
-                className={`flex w-full items-center gap-3 py-3 ${
+                onClick={() => toggle(day.date)}
+                className={`flex min-h-14 w-full items-center gap-3 py-2 text-left ${
                   locked ? "cursor-default" : "cursor-pointer"
                 }`}
               >
@@ -68,25 +61,25 @@ export function MobilePlanScreen({
                   {status === "done" ? <Check /> : status === "today" ? <Star /> : <Lock />}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className={`text-[14px] font-medium ${locked ? "text-ink-soft" : "text-ink"}`}>
-                    Day {day.index + 1} · {day.date}
+                  <p className={`text-[15px] font-semibold ${locked ? "text-ink-soft" : "text-ink"}`}>
+                    Day {day.index + 1} · {formatDay(day.date)}
                   </p>
                   {!locked && (
-                    <p className="text-[12px] text-ink-soft">
+                    <p className="text-[13px] text-ink-soft">
                       {status === "done" ? "Done" : status === "today" ? "Today" : "Missed"}
                     </p>
                   )}
                 </div>
                 <span className="chip shrink-0">{STATUS_LABEL[status]}</span>
-              </div>
+              </button>
 
-              <div className={`expand-region ${open ? "is-open" : ""}`}>
+              {open && (
                 <div className="flex flex-col gap-2 pb-3">
                   {day.tasks.map((item) => (
                     <TaskDetails key={item.id} task={materializeTask(item, progress, "23:59")} />
                   ))}
                 </div>
-              </div>
+              )}
             </div>
           );
         })}

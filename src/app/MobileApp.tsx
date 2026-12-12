@@ -293,7 +293,6 @@ export function MobileApp() {
     ["progress", "Progress", Bolt],
     ["settings", "Settings", Gear],
   ] as const;
-  const activeIndex = tabs.findIndex(([key]) => key === tab);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col bg-white">
@@ -315,17 +314,17 @@ export function MobileApp() {
         </div>
       </header>
 
-      <main className="flex-1 px-4 py-4 pb-20">
+      <main className="app-main flex-1">
         {showPlanChooser ? (
           <div className="flex flex-col gap-4">
-            <h2 className="font-display text-[20px] font-bold text-heading">New plan</h2>
-            <button onClick={chooseScratch} className="push-btn push-btn-green w-full">
+            <h2 className="font-display text-[22px] font-bold text-heading">Start a new plan</h2>
+            <button onClick={chooseScratch} className="push-btn w-full">
               Create from scratch
             </button>
             <button onClick={choosePaste} className="push-btn push-btn-white w-full">
-              Paste existing plan
+              Paste an existing plan
             </button>
-            <button onClick={() => setShowPlanChooser(false)} className="text-link self-start">
+            <button onClick={() => setShowPlanChooser(false)} className="text-btn self-start">
               Cancel
             </button>
           </div>
@@ -356,17 +355,18 @@ export function MobileApp() {
             now={now}
             onChoose={chooseTask}
             onCompleteDirect={completeDirect}
+            onGoPlan={() => setTab("plan")}
           />
         ) : tab === "plan" ? (
           <div className="flex flex-col gap-4">
             <div className="grid gap-2 sm:grid-cols-2">
               {plan && (
                 <button onClick={editPlan} className="push-btn push-btn-white w-full">
-                  Edit plan
+                  Edit current plan
                 </button>
               )}
-              <button onClick={startNewPlan} className="push-btn push-btn-green w-full">
-                New plan
+              <button onClick={startNewPlan} className="push-btn w-full">
+                Start a new plan
               </button>
             </div>
             {plan ? (
@@ -394,13 +394,11 @@ export function MobileApp() {
       </main>
 
       {!showBuilder && !showPlanChooser && !showPastePlan && (
-        <nav className="app-tabbar fixed bottom-0 left-1/2 z-10 w-full max-w-2xl -translate-x-1/2 border-t border-hairline-strong bg-white pt-1">
-          <div className="relative flex w-full">
-            <div
-              aria-hidden
-              className="tabbar-pill absolute bottom-0 left-0 h-[3px] w-1/4 rounded-full bg-sky"
-              style={{ transform: `translateX(${activeIndex * 100}%)` }}
-            />
+        <nav
+          aria-label="Main"
+          className="app-tabbar fixed bottom-0 left-1/2 z-10 w-full max-w-2xl -translate-x-1/2 border-t border-hairline-strong bg-white pt-1"
+        >
+          <div className="flex w-full gap-1">
             {tabs.map(([key, label, Icon]) => {
               const active = tab === key;
               return (
@@ -409,11 +407,10 @@ export function MobileApp() {
                   onClick={() => setTab(key)}
                   aria-label={label}
                   aria-current={active ? "page" : undefined}
-                  className={`relative z-10 flex min-h-9 flex-1 items-center justify-center rounded-xl bg-transparent ${
-                    active ? "text-ink" : "text-ink-soft"
-                  }`}
+                  className={`tabbar-item ${active ? "is-active" : ""}`}
                 >
                   <Icon size={24} />
+                  <span>{label}</span>
                 </button>
               );
             })}
@@ -457,9 +454,15 @@ export function MobileApp() {
                 setCelebration(null);
                 startNewPlan();
               }}
-              className="push-btn push-btn-green mt-5 w-full"
+              className="push-btn mt-5 w-full"
             >
-              Create new plan
+              Create a new plan
+            </button>
+            <button
+              onClick={() => setCelebration(null)}
+              className="text-btn mt-3 self-center"
+            >
+              Maybe later
             </button>
           </div>
         </div>

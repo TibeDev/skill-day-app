@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import type {
   BlockConfig,
   DailyTask,
@@ -15,15 +15,8 @@ import {
 } from "../../../domain/plan";
 import { XP_BY_DIFFICULTY } from "../../../domain/xp";
 import { TaskDetails } from "../../shared/TaskDetails";
-import { Check, Lock, Star } from "../../shared/Icon";
-
-function rowDate(date: string): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
+import { formatDay } from "../../shared/formatDate";
+import { Check, Lock } from "../../shared/Icon";
 
 export function MobileTodayScreen({
   plan,
@@ -35,6 +28,7 @@ export function MobileTodayScreen({
   now,
   onChoose,
   onCompleteDirect,
+  onGoPlan,
 }: {
   plan: LearningPlan | null;
   task: DailyTask | null;
@@ -45,21 +39,23 @@ export function MobileTodayScreen({
   now: Date;
   onChoose: (taskId: string) => void;
   onCompleteDirect: () => void;
+  onGoPlan?: () => void;
 }) {
   const [showDetails, setShowDetails] = useState(false);
-  const [nodeOpen, setNodeOpen] = useState(false);
   const [openPastDate, setOpenPastDate] = useState<string | null>(null);
-  const [choiceDetailsOpen, setChoiceDetailsOpen] = useState(false);
 
   if (!plan) {
     return (
-      <div className="flex flex-col gap-5">
-        <section className="flex flex-col gap-2">
-          <h2 className="font-display text-[34px] font-normal leading-[1.08] tracking-[-0.03em] text-ink">
-            No plan yet
-          </h2>
-          <p className="text-[14px] text-muted">Make one on the Plan tab.</p>
-        </section>
+      <div className="flex flex-col gap-4">
+        <h2 className="font-display text-[30px] leading-[1.1] font-bold tracking-[-0.03em] text-ink">
+          No plan yet
+        </h2>
+        <p className="text-[16px] text-muted">Make a plan first. Then your daily task shows up here.</p>
+        {onGoPlan && (
+          <button onClick={onGoPlan} className="push-btn w-full">
+            Make my plan
+          </button>
+        )}
       </div>
     );
   }
@@ -86,244 +82,214 @@ export function MobileTodayScreen({
     ? (openPastDay.tasks.find((item) => isTaskComplete(progress, item.id)) ?? null)
     : null;
 
-  const bannerTitle = blocking
+  const title = blocking
     ? "Screen time locked"
     : complete
       ? "Done for today"
       : choosing
-        ? "Pick today's task"
-        : todayDay
-          ? plan.title
-          : "Nothing today";
-
-  function toggleToday() {
-    setOpenPastDate(null);
-    setNodeOpen((current) => !current);
-  }
-
-  function togglePast(date: string) {
-    setNodeOpen(false);
-    setOpenPastDate((current) => (current === date ? null : date));
-  }
-
-  function choose(taskId: string) {
-    if (task?.id === taskId) {
-      setChoiceDetailsOpen((current) => !current);
-      return;
-    }
-    onChoose(taskId);
-    setChoiceDetailsOpen(true);
-  }
-
-  function tileKey(event: KeyboardEvent, action: () => void) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      action();
-    }
-  }
+        ? "Choose today's task"
+        : task
+          ? "Today's task"
+          : "Today";
 
   return (
     <div className="flex flex-col gap-5">
       <section className="flex flex-col gap-2">
         <h2
-          className={`font-display text-[34px] font-normal leading-[1.08] tracking-[-0.03em] ${
+          className={`font-display text-[30px] leading-[1.1] font-bold tracking-[-0.03em] ${
             blocking ? "text-pink-deep" : "text-ink"
           }`}
         >
-          {bannerTitle}
+          {title}
         </h2>
-        <p className="font-mono text-[12px] tracking-[1.2px] text-ink-soft">
-          {rowDate(todayISO)} · {plan.title}
-          {task ? ` · ${task.estMinutes} min · +${XP_BY_DIFFICULTY[task.difficulty]} XP` : ""}
+        <p className="text-[15px] text-muted">
+          {formatDay(todayISO)} · {plan.title}
         </p>
-        <div
-          className={`mt-1 flex items-center gap-3 ${
-            blocking
-              ? "banner banner-incorrect px-3 py-2"
-              : complete
-                ? "banner banner-correct px-3 py-2"
-                : ""
-          }`}
-        >
-          <div className={`fat-bar flex-1 ${blocking ? "fat-bar-red" : complete ? "fat-bar-done" : ""}`}>
+
+        <div className="mt-1 flex flex-col gap-2 rounded-xl bg-canvas-soft p-3">
+          <div className="flex items-center justify-between gap-3 text-[14px] font-semibold">
+            <span className="text-heading">Screen time</span>
+            <span className={blocking ? "text-pink-deep" : "text-muted"}>
+              {usedMinutes} of {limitMinutes} min
+            </span>
+          </div>
+          <div className={`fat-bar ${blocking ? "fat-bar-red" : complete ? "fat-bar-done" : ""}`}>
             <span style={{ width: `${Math.min((usedMinutes / limitMinutes) * 100, 100)}%` }} />
           </div>
-          <span
-            className={`font-mono text-[12px] ${
-              blocking ? "font-semibold" : complete ? "" : "text-ink-soft"
-            }`}
-          >
-            {usedMinutes} / {limitMinutes} min
-          </span>
         </div>
       </section>
 
       {beforeStart && (
-        <section className="card py-3">
-          <p className="text-[15px] text-muted">Plan starts {plan.startDate}. Blocking stays off until then.</p>
+        <section className="card">
+          <h3 className="text-[17px] font-semibold text-heading">Not started yet</h3>
+          <p className="mt-1 text-[15px] text-muted">
+            Your plan starts on {formatDay(plan.startDate)}. Blocking stays off until then.
+          </p>
         </section>
       )}
 
       {afterEnd && (
-        <section className="card py-3">
-          <p className="text-[15px] text-muted">Plan period ended.</p>
+        <section className="card">
+          <h3 className="text-[17px] font-semibold text-heading">Plan finished</h3>
+          <p className="mt-1 text-[15px] text-muted">Nice work. Start a new plan when you are ready.</p>
+          {onGoPlan && (
+            <button onClick={onGoPlan} className="push-btn mt-3 w-full">
+              Start a new plan
+            </button>
+          )}
         </section>
       )}
 
       {!beforeStart && !afterEnd && !task && !choosing && (
-        <section className="card py-3">
-          <p className="text-[15px] text-muted">No task today. Blocking stays off.</p>
+        <section className="card">
+          <h3 className="text-[17px] font-semibold text-heading">No task today</h3>
+          <p className="mt-1 text-[15px] text-muted">Enjoy the break. Blocking is off today.</p>
         </section>
       )}
 
       {choiceTasks.length > 1 && !complete && (
         <section className="flex flex-col gap-3">
-          <h2 className="font-display text-[22px] font-bold text-heading">Pick 1</h2>
+          <div>
+            <h2 className="font-display text-[22px] font-bold text-heading">Choose today's task</h2>
+            <p className="mt-1 text-[15px] text-muted">Pick one. You only need to do one today.</p>
+          </div>
           {choiceTasks.map((option) => {
             const selected = task?.id === option.id;
-            const expanded = selected && choiceDetailsOpen;
             return (
-              <div
+              <button
                 key={option.id}
-                role="button"
-                tabIndex={0}
-                aria-expanded={selected ? expanded : undefined}
-                onClick={() => choose(option.id)}
-                onKeyDown={(event) => tileKey(event, () => choose(option.id))}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onChoose(option.id)}
                 className={`tile ${selected ? "is-selected" : ""}`}
               >
-                <p className="text-[17px] font-semibold text-heading">{option.title}</p>
-                <p className="mt-1 text-[14px] text-muted">
-                  {option.difficulty} · {option.kind} · {option.estMinutes} min
-                </p>
-                <div
-                  className={`expand-region ${expanded ? "is-open" : ""}`}
-                  onClick={(event) => event.stopPropagation()}
-                  onKeyDown={(event) => event.stopPropagation()}
-                >
-                  <div className="pt-3">
-                    <TaskDetails task={materializeTask(option, progress, config.deadlineTime)} flat />
-                  </div>
-                </div>
-              </div>
+                <span className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block text-[17px] font-semibold text-heading">{option.title}</span>
+                    <span className="mt-1 block text-[15px] text-muted">
+                      {option.difficulty} · {option.estMinutes} min · +{XP_BY_DIFFICULTY[option.difficulty]} XP
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden
+                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 ${
+                      selected
+                        ? "border-sky-deep bg-sky-deep text-white"
+                        : "border-hairline-strong text-transparent"
+                    }`}
+                  >
+                    <Check size={16} />
+                  </span>
+                </span>
+              </button>
             );
           })}
         </section>
       )}
 
-      <section className="flex flex-col border-t border-hairline">
-        {pastDays.map((day) => (
-          <div key={day.date} className="border-b border-hairline">
-            <button
-              type="button"
-              className="flex w-full items-center gap-3 py-3 text-left"
-              aria-label={`${day.date} complete`}
-              aria-expanded={openPastDate === day.date}
-              onClick={() => togglePast(day.date)}
+      {task && (
+        <section className="card flex flex-col gap-3" aria-labelledby="today-task-title">
+          <div className="flex items-center justify-between gap-3">
+            <span className="chip">Today's task</span>
+            <span className="chip">{task.estMinutes} min</span>
+          </div>
+          <div>
+            <h2
+              id="today-task-title"
+              className="font-display text-[24px] leading-tight font-bold text-heading"
             >
-              <span aria-hidden className="node node-done shrink-0">
+              {task.title}
+            </h2>
+            <p className="mt-1 text-[15px] text-muted">
+              {task.difficulty} · {task.kind} · +{XP_BY_DIFFICULTY[task.difficulty]} XP
+            </p>
+          </div>
+
+          {complete ? (
+            <div className="banner banner-correct flex items-center gap-3 p-3" role="status">
+              <span aria-hidden className="node node-done node-sm shrink-0">
                 <Check />
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-medium text-ink">{rowDate(day.date)}</span>
-                <span className="block text-[12px] text-ink-soft">Done</span>
-              </span>
-              <span className="chip chip-done shrink-0">Done</span>
-            </button>
-            <div className={`expand-region ${openPastDate === day.date ? "is-open" : ""}`}>
-              <div className="pb-3">
-                {openPastDate === day.date && openPastTask && (
-                  <TaskDetails task={materializeTask(openPastTask, progress, config.deadlineTime)} />
-                )}
-              </div>
+              <p className="text-[15px] font-semibold text-sky-deep">
+                Done for today. Your apps are unlocked.
+              </p>
             </div>
-          </div>
-        ))}
+          ) : (
+            <>
+              <p className="text-[14px] font-semibold text-muted">
+                {blocking ? "Complete this task to unlock your apps. " : ""}
+                {formatCountdown(task.deadlineISO, now)}
+              </p>
+              <button onClick={onCompleteDirect} className="push-btn w-full">
+                Mark complete
+              </button>
+            </>
+          )}
 
-        {todayDay && (
-          <div className="border-b border-hairline">
-            <button
-              type="button"
-              className="flex w-full items-center gap-3 py-3 text-left"
-              aria-label="Today's task"
-              aria-expanded={nodeOpen}
-              onClick={() => (task ? toggleToday() : undefined)}
-            >
-              <span aria-hidden className={`node shrink-0 ${complete ? "node-done" : "node-today"} pop-in`}>
-                {complete ? <Check /> : <Star />}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-medium text-ink">{rowDate(todayISO)}</span>
-                {task && (
-                  <span className="block text-[12px] text-ink-soft">
-                    {task.title} · {task.estMinutes} min
+          <button
+            type="button"
+            onClick={() => setShowDetails((current) => !current)}
+            aria-expanded={showDetails}
+            className="text-btn self-start"
+          >
+            {showDetails ? "Hide details" : "See what to do"}
+          </button>
+
+          {showDetails && (
+            <div className="border-t border-hairline pt-3">
+              <TaskDetails task={task} showTitle={false} flat />
+            </div>
+          )}
+        </section>
+      )}
+
+      {(pastDays.length > 0 || futureDays.length > 0) && (
+        <section className="flex flex-col">
+          <h2 className="font-display text-[20px] font-bold text-heading">Your days</h2>
+          <div className="mt-2 flex flex-col border-t border-hairline">
+            {pastDays.map((day) => (
+              <div key={day.date} className="border-b border-hairline">
+                <button
+                  type="button"
+                  className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
+                  aria-label={`${formatDay(day.date)} complete`}
+                  aria-expanded={openPastDate === day.date}
+                  onClick={() =>
+                    setOpenPastDate((current) => (current === day.date ? null : day.date))
+                  }
+                >
+                  <span aria-hidden className="node node-done shrink-0">
+                    <Check />
                   </span>
-                )}
-              </span>
-              <span className={`chip shrink-0 ${complete ? "chip-done" : ""}`}>
-                {complete ? "Done" : "Today"}
-              </span>
-            </button>
-
-            {nodeOpen && task && (
-              <div className="pb-3">
-                <div
-                  role="button"
-                  tabIndex={0}
-                  aria-expanded={showDetails}
-                  onClick={() => setShowDetails((current) => !current)}
-                  onKeyDown={(event) => tileKey(event, () => setShowDetails((current) => !current))}
-                  className="popover pop-in cursor-pointer"
-                >
-                  <h3 className="font-display text-[20px] leading-tight font-bold text-ink">{task.title}</h3>
-                  <p className="popover-sub mt-1">
-                    {task.kind} · {task.estMinutes} min · +{XP_BY_DIFFICULTY[task.difficulty]} XP
-                  </p>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onCompleteDirect();
-                    }}
-                    disabled={complete}
-                    className="push-btn mt-4 w-full"
-                  >
-                    {complete ? "Completed" : "Mark complete"}
-                  </button>
-                </div>
-
-                <div
-                  className={`expand-region ${showDetails ? "is-open" : ""} w-full`}
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <div className="pt-3">
-                    <div className="card">
-                      <p className="mb-2 text-[14px] font-semibold text-muted">
-                        {complete ? "Completed today" : formatCountdown(task.deadlineISO, now)}
-                      </p>
-                      <TaskDetails task={task} flat />
-                    </div>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold text-ink">{formatDay(day.date)}</span>
+                    <span className="block text-[13px] text-ink-soft">Done</span>
+                  </span>
+                  <span className="chip chip-done shrink-0">Done</span>
+                </button>
+                {openPastDate === day.date && openPastTask && (
+                  <div className="pb-3">
+                    <TaskDetails task={materializeTask(openPastTask, progress, config.deadlineTime)} />
                   </div>
-                </div>
+                )}
               </div>
-            )}
-          </div>
-        )}
+            ))}
 
-        {futureDays.map((day) => (
-          <div key={day.date} className="flex items-center gap-3 border-b border-hairline py-3">
-            <span aria-hidden className="node node-locked shrink-0">
-              <Lock />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[14px] font-medium text-ink-soft">{rowDate(day.date)}</span>
-              <span className="block text-[12px] text-ink-soft">Locked</span>
-            </span>
-            <span className="chip shrink-0">Locked</span>
+            {futureDays.map((day) => (
+              <div key={day.date} className="flex min-h-14 items-center gap-3 border-b border-hairline py-2">
+                <span aria-hidden className="node node-locked shrink-0">
+                  <Lock />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold text-ink-soft">{formatDay(day.date)}</span>
+                  <span className="block text-[13px] text-ink-soft">Opens on this day</span>
+                </span>
+                <span className="chip shrink-0">Locked</span>
+              </div>
+            ))}
           </div>
-        ))}
-      </section>
-
+        </section>
+      )}
     </div>
   );
 }

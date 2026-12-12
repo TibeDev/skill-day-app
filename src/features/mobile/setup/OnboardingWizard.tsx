@@ -1,18 +1,40 @@
 import { useMemo, useState } from "react";
-import type { LearnerProfile, PreferredFormat, SurveyAnswer } from "../../../domain/schemas";
+import type { LearnerProfile, PreferredFormat } from "../../../domain/schemas";
 import { preferredFormatSchema } from "../../../domain/schemas";
-import { ArrowLeft, X } from "../../shared/Icon";
+import { ArrowLeft, Check, X } from "../../shared/Icon";
 import { AutoTextarea } from "../../shared/AutoTextarea";
 
 const STEPS = [
-  { key: "name", question: "What should the coach call you?" },
-  { key: "goal", question: "What do you want to learn or get better at?" },
-  { key: "skills", question: "Which skills do you want to improve, and where are you now?" },
-  { key: "whyNow", question: "What makes now the right moment?" },
-  { key: "constraints", question: "Anything the plan should respect?" },
-  { key: "formats", question: "How do you like to learn?" },
-  { key: "anythingElse", question: "Anything else the coach should know?" },
-  { key: "review", question: "Review your profile." },
+  {
+    key: "basics",
+    question: "Let's set up your coach",
+    helper: "This is how your coach will talk to you.",
+    optional: false,
+  },
+  {
+    key: "skills",
+    question: "What do you want to get better at?",
+    helper: "Add one skill. Add more if you like.",
+    optional: false,
+  },
+  {
+    key: "learning",
+    question: "How do you like to learn?",
+    helper: "Pick any that sound good.",
+    optional: true,
+  },
+  {
+    key: "extras",
+    question: "Anything else your coach should know?",
+    helper: "Skip anything you do not want to answer.",
+    optional: true,
+  },
+  {
+    key: "review",
+    question: "Ready to build your plan?",
+    helper: "Check it over. You can change it later.",
+    optional: false,
+  },
 ] as const;
 
 const SKILL_LEVELS = ["Beginner", "Some practice", "Confident", "Advanced"];
@@ -34,7 +56,7 @@ function skillLabel(skill: { name: string; level: string; focus: string }): stri
   return skill.focus.trim() ? `${base} — focus: ${skill.focus}` : base;
 }
 
-function surveyFor(profile: LearnerProfile): SurveyAnswer[] {
+function surveyFor(profile: LearnerProfile) {
   return [
     { id: "name", question: "What should the coach call you?", answer: profile.displayName },
     {
@@ -102,10 +124,6 @@ export function OnboardingWizard({
   onCancel?: () => void;
 }) {
   const seed = blank ? null : initialProfile;
-  const steps = useMemo(
-    () => (skipName ? STEPS.filter((item) => item.key !== "name") : STEPS),
-    [skipName],
-  );
   const [step, setStep] = useState(0);
   const [displayName, setDisplayName] = useState(initialProfile?.displayName ?? "");
   const [desiredOutcome, setDesiredOutcome] = useState(seed?.desiredOutcome ?? "");
@@ -124,7 +142,7 @@ export function OnboardingWizard({
   const [anythingElse, setAnythingElse] = useState(seed?.anythingElse ?? "");
   const [brief, setBrief] = useState(seed ? briefDraft(seed) : "");
   const [error, setError] = useState("");
-  const currentStep = steps[step]?.key ?? "review";
+  const currentStep = STEPS[step]?.key ?? "review";
 
   const profile = useMemo<LearnerProfile>(() => {
     const now = new Date().toISOString();
@@ -184,28 +202,34 @@ export function OnboardingWizard({
 
   function next() {
     setError("");
-    if (currentStep === "name" && !displayName.trim()) {
-      setError("Add a display name so the coach can address you.");
-      return;
-    }
-    if (currentStep === "goal" && !desiredOutcome.trim()) {
-      setError("Add the general goal you want to reach.");
-      return;
+    if (currentStep === "basics") {
+      if (!skipName && !displayName.trim()) {
+        setError("Add your name to continue.");
+        return;
+      }
+      if (!desiredOutcome.trim()) {
+        setError("Add what you want to learn to continue.");
+        return;
+      }
     }
     if (currentStep === "skills" && !skillRows.some((row) => row.name.trim())) {
-      setError("Name at least one skill you want to improve.");
+      setError("Name at least one skill to continue.");
       return;
     }
-    if (currentStep === "anythingElse") {
+    if (currentStep === "review") {
+      saveReview();
+      return;
+    }
+    if (currentStep === "extras") {
       setBrief(briefDraft(profile));
     }
-    setStep((current) => Math.min(current + 1, steps.length - 1));
+    setStep((current) => Math.min(current + 1, STEPS.length - 1));
   }
 
   function saveReview() {
     setError("");
     if (!brief.trim()) {
-      setError("The learner brief cannot be empty.");
+      setError("The plan brief cannot be empty.");
       return;
     }
     if (!displayName.trim()) {
@@ -220,79 +244,90 @@ export function OnboardingWizard({
     });
   }
 
-  function canContinue(): boolean {
-    if (currentStep === "name") return Boolean(displayName.trim());
-    if (currentStep === "goal") return Boolean(desiredOutcome.trim());
-    if (currentStep === "skills") return skillRows.some((row) => row.name.trim());
-    if (currentStep === "review") return Boolean(brief.trim()) && Boolean(displayName.trim());
-    return true;
-  }
-
-  const skippable = ["whyNow", "constraints", "anythingElse"].includes(currentStep);
-  const progress = (step / (steps.length - 1)) * 100;
+  const skippable = STEPS[step]?.optional ?? false;
+  const progress = ((step + 1) / STEPS.length) * 100;
 
   return (
     <div className="flex min-h-dvh flex-col bg-transparent">
       <header
-        className="sticky top-0 z-20 mx-auto w-full max-w-5xl bg-paper px-6"
+        className="sticky top-0 z-20 mx-auto w-full max-w-2xl bg-paper px-4"
         style={{ paddingTop: "max(calc(0.25rem + var(--sat)), 0.5rem)" }}
       >
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => setStep((current) => Math.max(0, current - 1))}
-            disabled={step === 0}
-            className="text-btn"
+          {step > 0 ? (
+            <button onClick={() => setStep((current) => Math.max(0, current - 1))} className="text-btn">
+              <ArrowLeft size={20} />
+              Back
+            </button>
+          ) : (
+            <span className="min-h-11 min-w-16" aria-hidden />
+          )}
+          <div
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#ededee]"
+            role="progressbar"
+            aria-valuemin={1}
+            aria-valuemax={STEPS.length}
+            aria-valuenow={step + 1}
+            aria-label="Setup progress"
           >
-            <ArrowLeft size={20} />
-            Back
-          </button>
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#ededee]">
-            <div className="h-full rounded-full bg-ink" style={{ width: `${progress}%` }} />
+            <div className="h-full rounded-full bg-ink transition-[width] duration-200" style={{ width: `${progress}%` }} />
           </div>
-          <span className="text-[13px] text-muted">
-            {step + 1}/{steps.length}
-          </span>
+          {onCancel ? (
+            <button onClick={onCancel} className="text-btn" aria-label="Close setup">
+              <X size={20} />
+            </button>
+          ) : (
+            <span className="min-h-11 min-w-8" aria-hidden />
+          )}
         </div>
+        <p className="pb-2 pt-1 text-center text-[13px] font-semibold text-muted">
+          Step {step + 1} of {STEPS.length}
+        </p>
       </header>
 
-      <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-8">
-        <div className="bubble">
-          <h2 className="font-display text-[20px] leading-tight font-bold text-heading">
-            {steps[step].question}
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="font-display text-[24px] leading-tight font-bold text-heading">
+            {STEPS[step].question}
           </h2>
+          {skippable && <span className="chip">Optional</span>}
         </div>
+        <p className="mt-1 text-[15px] text-muted">{STEPS[step].helper}</p>
 
-        <div className="mt-4 flex flex-col gap-4">
-          {currentStep === "name" && (
-            <label className="block text-[14px] font-semibold text-heading">
-              Display name
-              <input
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-                placeholder="Alex"
-                className="field mt-1"
-              />
-            </label>
-          )}
-
-          {currentStep === "goal" && (
-            <label className="block text-[14px] font-semibold text-heading">
-              General goal
-              <AutoTextarea
-                value={desiredOutcome}
-                onChange={(event) => setDesiredOutcome(event.target.value)}
-                rows={2}
-                placeholder="Hold a ten-minute conversation without switching languages."
-                className="field mt-1 text-[15px]"
-              />
-            </label>
+        <div className="mt-5 flex flex-col gap-4">
+          {currentStep === "basics" && (
+            <>
+              {!skipName && (
+                <label className="block text-[16px] font-semibold text-heading">
+                  Your name
+                  <input
+                    value={displayName}
+                    onChange={(event) => setDisplayName(event.target.value)}
+                    autoComplete="given-name"
+                    enterKeyHint="next"
+                    placeholder="Alex"
+                    className="field mt-1"
+                  />
+                </label>
+              )}
+              <label className="block text-[16px] font-semibold text-heading">
+                What do you want to learn?
+                <AutoTextarea
+                  value={desiredOutcome}
+                  onChange={(event) => setDesiredOutcome(event.target.value)}
+                  rows={2}
+                  placeholder="Speak Spanish in everyday conversations."
+                  className="field mt-1 text-[16px]"
+                />
+              </label>
+            </>
           )}
 
           {currentStep === "skills" && (
             <>
               {skillRows.map((row, index) => (
                 <div key={index} className="card">
-                  <label className="block text-[14px] font-semibold text-heading">
+                  <label className="block text-[16px] font-semibold text-heading">
                     Skill
                     <input
                       value={row.name}
@@ -301,107 +336,115 @@ export function OnboardingWizard({
                       className="field mt-1"
                     />
                   </label>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    {SKILL_LEVELS.map((option) => (
-                      <button
-                        key={option}
-                        onClick={() => updateSkillRow(index, { level: option })}
-                        className={`tile ${row.level === option ? "is-selected" : ""}`}
-                      >
-                        <span className="text-[14px] font-semibold">{option}</span>
-                      </button>
-                    ))}
+                  <p className="mt-3 text-[15px] font-semibold text-heading">Where are you now?</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {SKILL_LEVELS.map((option) => {
+                      const selected = row.level === option;
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => updateSkillRow(index, { level: option })}
+                          className={`tile ${selected ? "is-selected" : ""}`}
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-[15px] font-semibold">{option}</span>
+                            {selected && <Check size={16} />}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <label className="mt-3 block text-[14px] font-semibold text-heading">
-                    Focus for {row.name.trim() || "this skill"}
+                  <label className="mt-3 block text-[16px] font-semibold text-heading">
+                    Anything specific about {row.name.trim() || "this skill"}?
                     <input
                       value={row.focus}
                       onChange={(event) => updateSkillRow(index, { focus: event.target.value })}
-                      placeholder={`What specifically do you want to improve about ${row.name.trim() || "this skill"}?`}
+                      placeholder="Speaking with confidence"
                       className="field mt-1"
                     />
                   </label>
                   {skillRows.length > 1 && (
-                    <button onClick={() => removeSkillRow(index)} className="text-btn mt-3">
+                    <button
+                      type="button"
+                      onClick={() => removeSkillRow(index)}
+                      className="text-btn mt-2 text-pink-deep"
+                    >
                       <X size={16} />
-                      Remove
+                      Remove this skill
                     </button>
                   )}
                 </div>
               ))}
               <button onClick={addSkillRow} className="push-btn push-btn-white w-full">
-                + Add another
+                + Add another skill
               </button>
             </>
           )}
 
-          {currentStep === "whyNow" && (
-            <label className="block text-[14px] font-semibold text-heading">
-              Why now
-              <AutoTextarea
-                value={motivation}
-                onChange={(event) => setMotivation(event.target.value)}
-                rows={3}
-                placeholder="I start a new job in two months."
-                className="field mt-1 text-[15px]"
-              />
-            </label>
-          )}
-
-          {currentStep === "constraints" && (
-            <label className="block text-[14px] font-semibold text-heading">
-              Constraints
-              <AutoTextarea
-                value={constraints}
-                onChange={(event) => setConstraints(event.target.value)}
-                rows={3}
-                placeholder="No paid tools. No theory-only days. One hour after work."
-                className="field mt-1 text-[15px]"
-              />
-            </label>
-          )}
-
-          {currentStep === "formats" && (
-            <div>
-              <p className="text-[14px] font-semibold text-heading">How do you like to learn?</p>
-              <div className="mt-2 grid grid-cols-2 gap-3">
-                {preferredFormatSchema.options
-                  .filter((format) => format !== "exam")
-                  .map((format) => (
+          {currentStep === "learning" && (
+            <div className="grid grid-cols-2 gap-3">
+              {preferredFormatSchema.options
+                .filter((format) => format !== "exam")
+                .map((format) => {
+                  const selected = formats.includes(format);
+                  return (
                     <button
                       key={format}
+                      type="button"
+                      aria-pressed={selected}
                       onClick={() => setFormats(toggle(formats, format) as PreferredFormat[])}
-                      className={`tile ${formats.includes(format) ? "is-selected" : ""}`}
+                      className={`tile ${selected ? "is-selected" : ""}`}
                     >
-                      <span className="text-[15px] font-semibold">{FORMAT_LABEL[format]}</span>
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-[16px] font-semibold">{FORMAT_LABEL[format]}</span>
+                        {selected && <Check size={18} />}
+                      </span>
                     </button>
-                  ))}
-              </div>
+                  );
+                })}
             </div>
           )}
 
-          {currentStep === "anythingElse" && (
-            <label className="block text-[14px] font-semibold text-heading">
-              Anything else
-              <AutoTextarea
-                value={anythingElse}
-                onChange={(event) => setAnythingElse(event.target.value)}
-                rows={3}
-                placeholder="I learn best with small projects I can show someone."
-                className="field mt-1 text-[15px]"
-              />
-            </label>
+          {currentStep === "extras" && (
+            <>
+              <label className="block text-[16px] font-semibold text-heading">
+                Why now? <span className="font-normal text-muted">(optional)</span>
+                <AutoTextarea
+                  value={motivation}
+                  onChange={(event) => setMotivation(event.target.value)}
+                  rows={2}
+                  placeholder="I start a new job in two months."
+                  className="field mt-1 text-[16px]"
+                />
+              </label>
+              <label className="block text-[16px] font-semibold text-heading">
+                Anything to avoid? <span className="font-normal text-muted">(optional)</span>
+                <AutoTextarea
+                  value={constraints}
+                  onChange={(event) => setConstraints(event.target.value)}
+                  rows={2}
+                  placeholder="No paid tools. One hour after work."
+                  className="field mt-1 text-[16px]"
+                />
+              </label>
+              <label className="block text-[16px] font-semibold text-heading">
+                Anything else? <span className="font-normal text-muted">(optional)</span>
+                <AutoTextarea
+                  value={anythingElse}
+                  onChange={(event) => setAnythingElse(event.target.value)}
+                  rows={2}
+                  placeholder="I learn best with small projects I can show someone."
+                  className="field mt-1 text-[16px]"
+                />
+              </label>
+            </>
           )}
 
           {currentStep === "review" && (
             <>
-              <AutoTextarea
-                value={brief}
-                onChange={(event) => setBrief(event.target.value)}
-                rows={10}
-                className="field text-[15px]"
-              />
-              <dl className="grid gap-2 text-[13px] sm:grid-cols-2">
+              <dl className="grid gap-3 rounded-xl border border-hairline-strong p-4 text-[14px] sm:grid-cols-2">
                 <Summary label="Name" value={displayName || "Not set"} />
                 <Summary label="Goal" value={desiredOutcome || "Not set"} />
                 <Summary
@@ -409,38 +452,44 @@ export function OnboardingWizard({
                   value={profile.skillLevels.map(skillLabel).join(", ") || "Not set"}
                 />
                 <Summary label="Why now" value={motivation || "Not set"} />
-                <Summary label="Constraints" value={constraints || "Not set"} />
+                <Summary label="Avoid" value={constraints || "Not set"} />
                 <Summary
-                  label="Formats"
+                  label="Learning style"
                   value={formats.map((format) => FORMAT_LABEL[format]).join(", ") || "Not set"}
                 />
                 <Summary label="Anything else" value={anythingElse || "Not set"} />
               </dl>
+              <details className="rounded-xl border border-hairline-strong p-4">
+                <summary className="cursor-pointer text-[15px] font-semibold text-heading">
+                  Advanced: edit the plan brief
+                </summary>
+                <AutoTextarea
+                  value={brief}
+                  onChange={(event) => setBrief(event.target.value)}
+                  rows={8}
+                  className="field mt-3 text-[15px]"
+                />
+              </details>
             </>
           )}
         </div>
 
-        {error && <p className="banner banner-incorrect mt-4 p-3 text-[15px] font-semibold">{error}</p>}
+        {error && (
+          <p className="banner banner-incorrect mt-4 p-3 text-[15px] font-semibold" role="alert">
+            {error}
+          </p>
+        )}
       </main>
 
-      <footer className="sticky bottom-0 border-t border-hairline-strong bg-paper">
-        <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-6 py-3">
-          <span className="flex items-center gap-3">
-            {onCancel && (
-              <button onClick={onCancel} className="text-link">
-                Cancel
-              </button>
-            )}
-            <button onClick={next} disabled={!skippable} className="text-link">
+      <footer className="app-footer sticky bottom-0 border-t border-hairline-strong bg-paper">
+        <div className="mx-auto flex w-full max-w-2xl items-center gap-3">
+          {skippable && (
+            <button onClick={next} className="text-btn shrink-0">
               Skip
             </button>
-          </span>
-          <button
-            onClick={step < steps.length - 1 ? next : saveReview}
-            disabled={!canContinue()}
-            className="push-btn push-btn-green"
-          >
-            {step < steps.length - 1 ? "Continue" : "Continue to prompt"}
+          )}
+          <button onClick={next} className="push-btn flex-1">
+            {currentStep === "review" ? "Build my plan" : "Continue"}
           </button>
         </div>
       </footer>
@@ -451,8 +500,8 @@ export function OnboardingWizard({
 function Summary({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-[12px] font-semibold text-muted">{label}</dt>
-      <dd className="mt-1 text-[14px] font-semibold text-heading">{value}</dd>
+      <dt className="text-[13px] font-semibold text-muted">{label}</dt>
+      <dd className="mt-0.5 text-[15px] font-semibold text-heading">{value}</dd>
     </div>
   );
 }

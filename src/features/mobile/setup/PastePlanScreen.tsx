@@ -23,11 +23,11 @@ export function PastePlanScreen({
     try {
       reply = await platform.clipboard.read();
     } catch {
-      setError("Clipboard read failed. Copy the plan JSON, then try again.");
+      setError("Could not read the clipboard. Copy the plan text, then try again.");
       return;
     }
     if (!reply.trim()) {
-      setError("Clipboard empty. Copy the plan JSON first.");
+      setError("The clipboard is empty. Copy the plan text first.");
       return;
     }
     setBusy(true);
@@ -57,19 +57,19 @@ export function PastePlanScreen({
       </button>
 
       <section className="card">
-        <h2 className="font-display text-[20px] font-bold text-heading">Paste existing plan</h2>
-        <p className="mt-1 text-[14px] text-muted">
-          Copy an existing plan JSON (title and days), then tap the button.
+        <h2 className="font-display text-[20px] font-bold text-heading">Use an existing plan</h2>
+        <p className="mt-1 text-[15px] text-muted">
+          Copy a plan made somewhere else. Then tap the button below.
         </p>
         <button
           onClick={() => void useClipboardPlan()}
           disabled={busy}
-          className="push-btn push-btn-green mt-4 w-full"
+          className="push-btn mt-4 w-full"
         >
-          Use clipboard plan
+          {busy ? "Adding your plan…" : "Use copied plan"}
         </button>
-        <p className="mt-2 text-[13px] text-muted">
-          Days must be consecutive. Wrong dates are rejected with the exact error.
+        <p className="mt-2 text-[14px] text-muted">
+          The days must be one after another. If something is wrong, the app tells you what to fix.
         </p>
       </section>
 

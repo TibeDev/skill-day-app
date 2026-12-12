@@ -16,14 +16,11 @@ function PermissionRow({
   return (
     <div className="flex min-h-14 items-center justify-between gap-3 border-b border-hairline-strong py-2 last:border-b-0">
       <div>
-        <p className="flex items-center gap-2 font-semibold text-heading">
-          <span
-            aria-hidden="true"
-            className={`inline-block h-3 w-3 rounded-full ${granted ? "bg-sky-deep" : "bg-pink-deep"}`}
-          />
+        <p className="flex items-center gap-2 text-[16px] font-semibold text-heading">
           {label}
+          <span className={`chip ${granted ? "" : "text-pink-deep"}`}>{granted ? "On" : "Off"}</span>
         </p>
-        <p className="text-[13px] text-muted">{detail}</p>
+        <p className="text-[14px] text-muted">{detail}</p>
       </div>
       {!granted && onOpen && (
         <button onClick={onOpen} className="push-btn push-btn-white push-btn-sm shrink-0">
@@ -75,19 +72,21 @@ function NativePermissions() {
           {refreshing ? "…" : "Refresh"}
         </button>
       </div>
-      <p className="mt-1 text-[14px] text-muted">Usage access is required. Overlay makes blocking reliable.</p>
+      <p className="mt-1 text-[15px] text-muted">
+        These permissions let Skill Day see app use and show the block screen.
+      </p>
 
       <div className="mt-2">
         <PermissionRow
-          label="Usage access"
+          label="App use access"
           granted={status?.usageAccess ?? false}
-          detail="Measures foreground app and screen time."
+          detail="Lets Skill Day measure screen time."
           onOpen={() => void open("usage")}
         />
         <PermissionRow
-          label="Display over other apps"
+          label="Show block screen"
           granted={status?.overlay ?? false}
-          detail="Shows the full-screen block screen."
+          detail="Lets Skill Day show the block screen over apps."
           onOpen={() => void open("overlay")}
         />
         <PermissionRow
@@ -97,14 +96,14 @@ function NativePermissions() {
           onOpen={() => void open("notifications")}
         />
         <PermissionRow
-          label="Monitoring service"
+          label="Blocking service"
           granted={status?.monitoring ?? false}
-          detail="Runs while blocking is enabled."
+          detail="Runs while blocking is on."
         />
       </div>
 
-      <p className="mt-3 text-[13px] text-muted">
-        The blocked app may flash briefly. Browser versions are not blocked.
+      <p className="mt-3 text-[14px] text-muted">
+        A blocked app may show for a moment. Browsers are not blocked.
       </p>
       {error && <p className="mt-2 text-[14px] font-semibold text-coral-ink">{error}</p>}
     </section>
@@ -115,9 +114,9 @@ export function BlockerPermissionsPanel() {
   if (platform.kind === "capacitor") return <NativePermissions />;
   return (
     <section className="card">
-      <h2 className="font-display text-[20px] font-bold text-heading">Native blocking</h2>
-      <p className="mt-1 text-[14px] text-muted">
-        Native app blocking runs in the Android build. This preview shows simulated status.
+      <h2 className="font-display text-[20px] font-bold text-heading">App blocking</h2>
+      <p className="mt-1 text-[15px] text-muted">
+        App blocking works in the Android app. This preview shows a sample status.
       </p>
     </section>
   );
