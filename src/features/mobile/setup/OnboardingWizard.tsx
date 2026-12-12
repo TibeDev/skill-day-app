@@ -286,13 +286,17 @@ export function OnboardingWizard({
       </header>
 
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-display text-[24px] leading-tight font-bold text-heading">
-            {STEPS[step].question}
-          </h2>
-          {skippable && <span className="chip">Optional</span>}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-[24px] leading-tight font-bold text-heading">
+                {STEPS[step].question}
+              </h2>
+              {skippable && <span className="chip">Optional</span>}
+            </div>
+            <p className="mt-1 text-[15px] text-muted">{STEPS[step].helper}</p>
+          </div>
         </div>
-        <p className="mt-1 text-[15px] text-muted">{STEPS[step].helper}</p>
 
         <div className="mt-5 flex flex-col gap-4">
           {currentStep === "basics" && (
@@ -325,6 +329,9 @@ export function OnboardingWizard({
 
           {currentStep === "skills" && (
             <>
+              <button onClick={addSkillRow} className="push-btn push-btn-white w-full">
+                + Add another skill
+              </button>
               {skillRows.map((row, index) => (
                 <div key={index} className="card">
                   <label className="block text-[16px] font-semibold text-heading">
@@ -377,9 +384,6 @@ export function OnboardingWizard({
                   )}
                 </div>
               ))}
-              <button onClick={addSkillRow} className="push-btn push-btn-white w-full">
-                + Add another skill
-              </button>
             </>
           )}
 
@@ -474,21 +478,16 @@ export function OnboardingWizard({
           )}
         </div>
 
-        {error && (
-          <p className="banner banner-incorrect mt-4 p-3 text-[15px] font-semibold" role="alert">
-            {error}
-          </p>
-        )}
       </main>
 
-      <footer className="app-footer sticky bottom-0 border-t border-hairline-strong bg-paper">
-        <div className="mx-auto flex w-full max-w-2xl items-center gap-3">
-          {skippable && (
-            <button onClick={next} className="text-btn shrink-0">
-              Skip
-            </button>
+      <footer className="app-footer sticky bottom-0 bg-paper">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
+          {error && (
+            <p className="banner banner-incorrect p-3 text-[14px] font-semibold" role="alert">
+              {error}
+            </p>
           )}
-          <button onClick={next} className="push-btn flex-1">
+          <button onClick={next} className="push-btn w-full">
             {currentStep === "review" ? "Build my plan" : "Continue"}
           </button>
         </div>

@@ -7,12 +7,6 @@ import { platform } from "../../../platform";
 import { ArrowLeft } from "../../shared/Icon";
 import { AutoTextarea } from "../../shared/AutoTextarea";
 
-const GENERATED_BY_LABEL: Record<LearningPlan["generatedBy"], string> = {
-  manual: "manual",
-  api: "API",
-  cli: "CLI",
-};
-
 function planLengthFromProfile(profile: LearnerProfile): number {
   const answer = profile.surveyResponses.find((item) => item.id === "planLength");
   const days = Number(answer?.answer);
@@ -152,6 +146,18 @@ export function PlanScreen({
         </button>
       )}
 
+      {plan && !fresh && (
+        <section>
+          <p className="text-[13px] font-semibold text-muted">Current plan</p>
+          <h2 className="mt-0.5 font-display text-[22px] leading-tight font-bold text-heading">
+            {plan.title}
+          </h2>
+          <p className="mt-0.5 text-[15px] text-muted">
+            {plan.days.length} days · {plan.days[0]?.tasks.length ?? 0} tasks per day
+          </p>
+        </section>
+      )}
+
       <section className="card">
         <h2 className="font-display text-[20px] font-bold text-heading">Set up your plan</h2>
         <p className="mt-1 text-[15px] text-muted">
@@ -210,9 +216,6 @@ export function PlanScreen({
             ))}
           </div>
         </div>
-        <button onClick={startManual} className="push-btn mt-4 w-full">
-          Create my plan
-        </button>
       </section>
 
       {manual && (
@@ -241,18 +244,21 @@ export function PlanScreen({
         </section>
       )}
 
-      {plan && !fresh && (
-        <section className="card">
-          <h2 className="font-display text-[22px] leading-tight font-bold text-heading">{plan.title}</h2>
-          <p className="mt-1 text-[14px] text-muted">
-            {plan.days.length} days · {plan.days[0]?.tasks.length ?? 0} tasks per day · made with{" "}
-            {GENERATED_BY_LABEL[plan.generatedBy]}
-          </p>
-        </section>
-      )}
-
       {notice && <p className="banner banner-correct p-3 text-[15px] font-semibold">{notice}</p>}
-      {error && <p className="banner banner-incorrect p-3 text-[15px] font-semibold">{error}</p>}
+
+      <div
+        className="fixed bottom-0 left-1/2 z-20 w-full max-w-2xl -translate-x-1/2 border-t border-hairline-strong bg-white px-4 pt-3"
+        style={{ paddingBottom: "calc(0.75rem + var(--sab))" }}
+      >
+        {error && (
+          <p className="banner banner-incorrect mb-2 p-3 text-[14px] font-semibold" role="alert">
+            {error}
+          </p>
+        )}
+        <button onClick={startManual} className="push-btn w-full">
+          Create my plan
+        </button>
+      </div>
     </div>
   );
 }
