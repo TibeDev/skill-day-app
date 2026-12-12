@@ -104,6 +104,4 @@ Your plan, progress, name, and blocked-app list stay on your device. The app has
 
 ## How it was made
 
-**This app is vibecoded.** It was designed and built quickly with AI coding agents, then reviewed and refined by hand. That means it moves fast and stays small, but expect rough edges and opinionated choices.
-
-The mobile UX was reviewed against touch-target, contrast, navigation, onboarding, and accessibility guidance. The source and screenshots are public so the result can be inspected and improved.
+**This app is vibecoded.** Built fast with AI coding agents, then cleaned up by hand. It is small and experimental, so expect rough edges.
