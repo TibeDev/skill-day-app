@@ -1,17 +1,10 @@
-import {
-  learningPlanSchema,
-  syncPackageSchema,
-} from "./schemas";
-import type {
-  CompletePayload,
-} from "./qr";
+import { learningPlanSchema } from "./schemas";
 import type {
   DailyTask,
   LearningPlan,
   PlanDay,
   PlannedTask,
   Progress,
-  SyncPackage,
 } from "./schemas";
 import { deadlineFor, localDateISO } from "./deadline";
 import { completeTask, type CompletionResult } from "./xp";
@@ -56,23 +49,6 @@ export function parseLearningPlan(value: unknown): LearningPlan {
   const issues = validateLearningPlan(plan);
   if (issues.length > 0) throw new Error(issues[0]);
   return plan;
-}
-
-export function parseSyncPackage(value: unknown): SyncPackage {
-  const pkg = syncPackageSchema.parse(value);
-  const issues = validateLearningPlan(pkg.plan);
-  if (issues.length > 0) throw new Error(issues[0]);
-  if (pkg.plan.profileId !== pkg.profile.id) throw new Error("Sync package profile and plan do not match.");
-  return pkg;
-}
-
-export function createSyncPackage(profile: SyncPackage["profile"], plan: LearningPlan): SyncPackage {
-  return {
-    version: 1,
-    profile,
-    plan,
-    issuedAt: Math.floor(Date.now() / 1000),
-  };
 }
 
 export function specsMatchKind(task: PlannedTask): boolean {
@@ -162,17 +138,9 @@ export function activeBlockingTask(
   return task?.status === "passed" ? null : task;
 }
 
-export function requiresDesktopProof(task: Pick<PlannedTask, "kind">): boolean {
-  return task.kind !== "quick";
-}
-
-export function canCompleteOnPhone(task: DailyTask): boolean {
-  return !requiresDesktopProof(task) && task.status !== "passed";
-}
-
-export function completeQuickTask(progress: Progress, task: DailyTask): CompletionResult {
-  if (!canCompleteOnPhone(task)) {
-    throw new Error("Only unfinished quick tasks can be completed on the phone.");
+export function completeTaskDirect(progress: Progress, task: DailyTask): CompletionResult {
+  if (task.status === "passed") {
+    throw new Error("Task is already complete.");
   }
   return completeTask(progress, {
     taskId: task.id,
@@ -183,25 +151,18 @@ export function completeQuickTask(progress: Progress, task: DailyTask): Completi
   });
 }
 
-export function completeTaskFromProof(
+export function isPlanComplete(
+  plan: LearningPlan,
   progress: Progress,
-  task: DailyTask,
-  payload: CompletePayload,
-): CompletionResult {
-  if (!requiresDesktopProof(task)) {
-    throw new Error("Quick tasks are completed on the phone.");
-  }
-  if (payload.taskId !== task.id || payload.date !== task.date) {
-    throw new Error("Completion QR does not match today's task.");
-  }
-  return completeTask(progress, {
-    taskId: task.id,
-    date: task.date,
-    difficulty: task.difficulty,
-    kind: task.kind,
-    title: task.title,
-    score: payload.score,
-  });
+  chosenTaskIds: Record<string, string> = {},
+): boolean {
+  return (
+    plan.days.length > 0 &&
+    plan.days.every((day) => {
+      const task = chosenTaskForDay(day, chosenTaskIds[day.date]);
+      return task ? isTaskComplete(progress, task.id) : false;
+    })
+  );
 }
 
 export type PlanDayStatus = "done" | "today" | "missed" | "upcoming";

@@ -41,19 +41,11 @@ describe("storage migration", () => {
     expect(storage.values.get(STORAGE_KEYS.schemaVersion)).toBe(STORAGE_VERSION);
   });
 
-  it("renames pairing publicKeyPem and normalizes progress", async () => {
+  it("normalizes progress", async () => {
     const storage = memoryStorage({
-      [STORAGE_KEYS.pairing]: JSON.stringify({
-        deviceId: "desktop-1",
-        publicKeyPem: "old-key",
-        pairedAt: "2026-12-01T00:00:00.000Z",
-      }),
       [STORAGE_KEYS.progress]: JSON.stringify({ xp: 50 }),
     });
     await migrateStorage(storage);
-    const pairing = JSON.parse(storage.values.get(STORAGE_KEYS.pairing) ?? "{}");
-    expect(pairing.publicKey).toBe("old-key");
-    expect(pairing.publicKeyPem).toBeUndefined();
     const progress = JSON.parse(storage.values.get(STORAGE_KEYS.progress) ?? "{}");
     expect(progress.xp).toBe(50);
     expect(progress.completedTaskIds).toEqual([]);

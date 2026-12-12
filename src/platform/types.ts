@@ -1,6 +1,6 @@
 import type { BlockConfig } from "../domain/schemas";
 
-export type PlatformKind = "tauri" | "capacitor" | "web";
+export type PlatformKind = "capacitor" | "web";
 
 export interface StoragePort {
   get(key: string): Promise<string | null>;
@@ -36,8 +36,14 @@ export interface BlockerPort {
   openSettings?(target: BlockerSettingsTarget): Promise<void>;
 }
 
+export interface ClipboardPort {
+  read(): Promise<string>;
+  write(value: string): Promise<void>;
+}
+
 export interface Platform {
   kind: PlatformKind;
   storage: StoragePort;
   blocker: BlockerPort;
+  clipboard: ClipboardPort;
 }

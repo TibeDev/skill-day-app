@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { BlockConfig, Pairing } from "../../../domain/schemas";
+import { useEffect, useState } from "react";
+import type { BlockConfig, LearnerProfile } from "../../../domain/schemas";
 import { BlockerPermissionsPanel } from "../../settings/BlockerPermissionsPanel";
 import { X } from "../../shared/Icon";
 
@@ -13,20 +13,34 @@ const COMMON_APPS = [
 ];
 
 export function MobileSettingsScreen({
+  profile,
   config,
   onChange,
-  pairing,
-  onRelink,
-  onDisconnect,
+  onProfileName,
+  onResetProgress,
 }: {
+  profile: LearnerProfile;
   config: BlockConfig;
   onChange: (config: BlockConfig) => void;
-  pairing: Pairing | null;
-  onRelink: () => void;
-  onDisconnect: () => Promise<void>;
+  onProfileName: (name: string) => void;
+  onResetProgress?: () => void;
 }) {
   const [custom, setCustom] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(profile.displayName);
+  const [resetArmed, setResetArmed] = useState(false);
+
+  useEffect(() => {
+    setName(profile.displayName);
+  }, [profile.displayName]);
+
+  function saveName() {
+    const next = name.trim();
+    if (!next) {
+      setName(profile.displayName);
+      return;
+    }
+    if (next !== profile.displayName) onProfileName(next);
+  }
 
   function togglePackage(packageName: string) {
     const has = config.blockedPackages.includes(packageName);
@@ -53,35 +67,50 @@ export function MobileSettingsScreen({
     });
   }
 
-  async function disconnect() {
-    if (!window.confirm("Disconnect the desktop? The plan and profile are removed, progress is kept.")) {
+  function resetStats() {
+    if (!onResetProgress) return;
+    if (!resetArmed) {
+      setResetArmed(true);
+      window.setTimeout(() => setResetArmed(false), 3000);
       return;
     }
-    setBusy(true);
-    try {
-      await onDisconnect();
-    } finally {
-      setBusy(false);
-    }
+    setResetArmed(false);
+    onResetProgress();
   }
 
   return (
     <div className="flex flex-col gap-4">
       <section className="card">
+        <h2 className="font-display text-[20px] font-bold text-heading">Profile</h2>
+        <label className="mt-3 block text-[14px] font-semibold text-heading">
+          Name
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            onBlur={saveName}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+            className="field mt-1"
+          />
+        </label>
+      </section>
+
+      <section className="card">
         <h2 className="font-display text-[20px] font-bold text-heading">Screen time</h2>
         <p className="mt-1 text-[14px] text-muted">Blocks when the limit is hit and today's task is unfinished.</p>
 
-        <label className="mt-3 flex min-h-14 items-center justify-between gap-3 border-b-2 border-line py-3">
+        <label className="mt-3 flex min-h-14 items-center justify-between gap-3 border-b border-hairline-strong py-3">
           <span className="font-semibold text-heading">Enable blocking</span>
           <input
             type="checkbox"
             checked={config.enabled}
             onChange={(event) => onChange({ ...config, enabled: event.target.checked })}
-            className="h-7 w-7 accent-leaf"
+            className="h-7 w-7 accent-ink"
           />
         </label>
 
-        <label className="flex min-h-14 items-center justify-between gap-3 border-b-2 border-line py-3">
+        <label className="flex min-h-14 items-center justify-between gap-3 border-b border-hairline-strong py-3">
           <span className="font-semibold text-heading">Daily limit</span>
           <span className="flex items-baseline gap-2">
             <input
@@ -112,6 +141,16 @@ export function MobileSettingsScreen({
 
       <BlockerPermissionsPanel />
 
+      {onResetProgress && (
+        <section className="card">
+          <h2 className="font-display text-[20px] font-bold text-heading">Progress</h2>
+          <p className="mt-1 text-[14px] text-muted">Reset XP, streak, and completed tasks.</p>
+          <button onClick={resetStats} className="push-btn push-btn-white mt-3 w-full">
+            {resetArmed ? "Tap again to reset" : "Reset stats"}
+          </button>
+        </section>
+      )}
+
       <section className="card">
         <h2 className="font-display text-[20px] font-bold text-heading">Blocked apps</h2>
         <p className="mt-1 text-[14px] text-muted">Package names only. Nothing leaves this device.</p>
@@ -120,7 +159,7 @@ export function MobileSettingsScreen({
           {COMMON_APPS.map((app) => (
             <label
               key={app.package}
-              className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-b-2 border-line py-2"
+              className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-b border-hairline-strong py-2"
             >
               <span>
                 <span className="block font-semibold text-heading">{app.label}</span>
@@ -130,7 +169,7 @@ export function MobileSettingsScreen({
                 type="checkbox"
                 checked={config.blockedPackages.includes(app.package)}
                 onChange={() => togglePackage(app.package)}
-                className="h-7 w-7 accent-leaf"
+                className="h-7 w-7 accent-ink"
               />
             </label>
           ))}
@@ -149,7 +188,7 @@ export function MobileSettingsScreen({
                     key={entry}
                     type="button"
                     onClick={() => togglePackage(entry)}
-                    className="flex items-center gap-1 rounded-full border-2 border-line px-3 py-1 text-[13px] font-semibold text-muted hover:border-[#c9c9c9]"
+                    className="flex items-center gap-1 rounded-full border border-hairline-strong px-3 py-1 text-[13px] font-semibold text-muted hover:border-ink-faint"
                     aria-label={`Remove ${entry}`}
                     title="Remove"
                   >
@@ -178,36 +217,10 @@ export function MobileSettingsScreen({
       </section>
 
       <section className="card">
-        <h2 className="font-display text-[20px] font-bold text-heading">Linked desktop</h2>
-        {pairing ? (
-          <p className="mt-2 break-all text-[13px] text-muted">
-            Device: {pairing.deviceId}
-            <br />
-            Key: {pairing.publicKey.slice(0, 24)}…
-            <br />
-            Linked: {new Date(pairing.pairedAt).toLocaleString()}
-          </p>
-        ) : (
-          <p className="mt-2 text-[14px] text-muted">No desktop linked.</p>
-        )}
-        <button onClick={onRelink} className="push-btn push-btn-green mt-3 w-full">
-          Link a new plan
-        </button>
-        <button
-          onClick={() => void disconnect()}
-          disabled={busy || !pairing}
-          className="push-btn push-btn-coral mt-2 w-full"
-        >
-          {busy ? "Disconnecting…" : "Disconnect desktop"}
-        </button>
-      </section>
-
-      <section className="card">
         <h2 className="font-display text-[20px] font-bold text-heading">About</h2>
         <p className="mt-1 text-[14px] text-muted">Skill Day 0.1.0</p>
         <p className="mt-1 text-[13px] text-muted">
-          Plan, progress, and blocklist data stay on this device. Completion QRs are signed on desktop
-          and verified here.
+          Plan, progress, and blocklist data stay on this device.
         </p>
       </section>
     </div>

@@ -12,13 +12,18 @@ import {
   isTaskComplete,
   materializeTask,
   planDayStatus,
-  requiresDesktopProof,
 } from "../../../domain/plan";
 import { XP_BY_DIFFICULTY } from "../../../domain/xp";
-import { platform } from "../../../platform";
-import { scanQrCode } from "../../../platform/scan";
 import { TaskDetails } from "../../shared/TaskDetails";
 import { Check, Lock, Star } from "../../shared/Icon";
+
+function rowDate(date: string): string {
+  return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
 
 export function MobileTodayScreen({
   plan,
@@ -28,33 +33,36 @@ export function MobileTodayScreen({
   config,
   blocker,
   now,
-  pairingReady,
   onChoose,
-  onQuickComplete,
-  onCompletionRaw,
+  onCompleteDirect,
 }: {
-  plan: LearningPlan;
+  plan: LearningPlan | null;
   task: DailyTask | null;
   options: PlannedTask[];
   progress: Progress;
   config: BlockConfig;
   blocker: BlockerState;
   now: Date;
-  pairingReady: boolean;
   onChoose: (taskId: string) => void;
-  onQuickComplete: () => void;
-  onCompletionRaw: (raw: string) => Promise<void>;
+  onCompleteDirect: () => void;
 }) {
-  const [completionPaste, setCompletionPaste] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [showDetails, setShowDetails] = useState(false);
-  const [showPaste, setShowPaste] = useState(false);
   const [nodeOpen, setNodeOpen] = useState(false);
   const [openPastDate, setOpenPastDate] = useState<string | null>(null);
-  const [lockedDate, setLockedDate] = useState<string | null>(null);
   const [choiceDetailsOpen, setChoiceDetailsOpen] = useState(false);
+
+  if (!plan) {
+    return (
+      <div className="flex flex-col gap-5">
+        <section className="flex flex-col gap-2">
+          <h2 className="font-display text-[34px] font-normal leading-[1.08] tracking-[-0.03em] text-ink">
+            No plan yet
+          </h2>
+          <p className="text-[14px] text-muted">Make one on the Plan tab.</p>
+        </section>
+      </div>
+    );
+  }
 
   const lastDay = plan.days[plan.days.length - 1];
   const todayISO = localDateISO(now);
@@ -71,11 +79,6 @@ export function MobileTodayScreen({
     .slice(-3);
   const futureDays = plan.days.filter((day) => day.date > todayISO).slice(0, 4);
   const choiceTasks = todayDay && todayDay.tasks.length > 1 ? todayDay.tasks : [];
-  const doneDays = plan.days.filter(
-    (day) => planDayStatus(day, progress, todayISO) === "done",
-  ).length;
-  const ringLength = 2 * Math.PI * 30;
-  const ringProgress = plan.days.length > 0 ? doneDays / plan.days.length : 0;
   const openPastDay = openPastDate
     ? (plan.days.find((day) => day.date === openPastDate) ?? null)
     : null;
@@ -93,52 +96,14 @@ export function MobileTodayScreen({
           ? plan.title
           : "Nothing today";
 
-  async function scanCompletion() {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await onCompletionRaw(await scanQrCode());
-      setNotice("Task complete. XP, streak, and blocking updated.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function useCompletionPaste() {
-    if (!completionPaste.trim()) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await onCompletionRaw(completionPaste);
-      setCompletionPaste("");
-      setNotice("Task complete. XP, streak, and blocking updated.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function toggleToday() {
     setOpenPastDate(null);
-    setLockedDate(null);
     setNodeOpen((current) => !current);
   }
 
   function togglePast(date: string) {
     setNodeOpen(false);
-    setLockedDate(null);
     setOpenPastDate((current) => (current === date ? null : date));
-  }
-
-  function toggleLocked(date: string) {
-    setNodeOpen(false);
-    setOpenPastDate(null);
-    setLockedDate((current) => (current === date ? null : date));
   }
 
   function choose(taskId: string) {
@@ -159,32 +124,33 @@ export function MobileTodayScreen({
 
   return (
     <div className="flex flex-col gap-5">
-      <section className={`banner ${blocking ? "banner-incorrect" : complete ? "banner-correct" : "banner-green"}`}>
-        <p
-          className={`text-[13px] font-semibold tracking-[1px] uppercase ${
-            blocking ? "text-coral-ink" : complete ? "text-correct-ink" : "text-paper"
-          }`}
-        >
-          {now.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}
-        </p>
+      <section className="flex flex-col gap-2">
         <h2
-          className={`mt-1 font-display text-[22px] leading-tight font-bold ${
-            blocking ? "text-coral-ink" : complete ? "text-correct-ink" : "text-paper"
+          className={`font-display text-[34px] font-normal leading-[1.08] tracking-[-0.03em] ${
+            blocking ? "text-pink-deep" : "text-ink"
           }`}
         >
           {bannerTitle}
         </h2>
-        <div className="mt-4 flex items-center gap-3">
-          <div
-            className={`w-2/5 ${
-              blocking ? "fat-bar fat-bar-white fat-bar-red" : complete ? "fat-bar" : "fat-bar fat-bar-white"
-            }`}
-          >
+        <p className="font-mono text-[12px] tracking-[1.2px] text-ink-soft">
+          {rowDate(todayISO)} · {plan.title}
+          {task ? ` · ${task.estMinutes} min · +${XP_BY_DIFFICULTY[task.difficulty]} XP` : ""}
+        </p>
+        <div
+          className={`mt-1 flex items-center gap-3 ${
+            blocking
+              ? "banner banner-incorrect px-3 py-2"
+              : complete
+                ? "banner banner-correct px-3 py-2"
+                : ""
+          }`}
+        >
+          <div className={`fat-bar flex-1 ${blocking ? "fat-bar-red" : complete ? "fat-bar-done" : ""}`}>
             <span style={{ width: `${Math.min((usedMinutes / limitMinutes) * 100, 100)}%` }} />
           </div>
           <span
-            className={`text-[14px] font-semibold ${
-              blocking ? "text-coral-ink" : complete ? "text-correct-ink" : "text-paper"
+            className={`font-mono text-[12px] ${
+              blocking ? "font-semibold" : complete ? "" : "text-ink-soft"
             }`}
           >
             {usedMinutes} / {limitMinutes} min
@@ -200,7 +166,7 @@ export function MobileTodayScreen({
 
       {afterEnd && (
         <section className="card py-3">
-          <p className="text-[15px] text-muted">Plan complete. Link a new plan in Settings.</p>
+          <p className="text-[15px] text-muted">Plan period ended.</p>
         </section>
       )}
 
@@ -245,55 +211,62 @@ export function MobileTodayScreen({
         </section>
       )}
 
-      <section className="path flex flex-col items-center gap-7 py-2">
+      <section className="flex flex-col border-t border-hairline">
         {pastDays.map((day) => (
-          <div key={day.date} className="node-row">
+          <div key={day.date} className="border-b border-hairline">
             <button
               type="button"
-              className="node node-done pop-in"
+              className="flex w-full items-center gap-3 py-3 text-left"
               aria-label={`${day.date} complete`}
               aria-expanded={openPastDate === day.date}
               onClick={() => togglePast(day.date)}
             >
-              <Check />
+              <span aria-hidden className="node node-done shrink-0">
+                <Check />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-medium text-ink">{rowDate(day.date)}</span>
+                <span className="block text-[12px] text-ink-soft">Done</span>
+              </span>
+              <span className="chip chip-done shrink-0">Done</span>
             </button>
+            <div className={`expand-region ${openPastDate === day.date ? "is-open" : ""}`}>
+              <div className="pb-3">
+                {openPastDate === day.date && openPastTask && (
+                  <TaskDetails task={materializeTask(openPastTask, progress, config.deadlineTime)} />
+                )}
+              </div>
+            </div>
           </div>
         ))}
 
         {todayDay && (
-          <div className="node-row">
-            {task && !complete && <span className="node-start">Start</span>}
+          <div className="border-b border-hairline">
             <button
               type="button"
-              className={`node pop-in ${complete ? "node-done" : "node-today"}`}
+              className="flex w-full items-center gap-3 py-3 text-left"
               aria-label="Today's task"
               aria-expanded={nodeOpen}
               onClick={() => (task ? toggleToday() : undefined)}
             >
-              {complete ? (
-                <Check />
-              ) : (
-                <>
-                  <svg className="node-ring" viewBox="0 0 64 64" aria-hidden="true">
-                    <circle cx="32" cy="32" r="30" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="5" />
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r="30"
-                      fill="none"
-                      stroke="#ffc800"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeDasharray={`${ringLength * ringProgress} ${ringLength}`}
-                    />
-                  </svg>
-                  <Star />
-                </>
-              )}
+              <span aria-hidden className={`node shrink-0 ${complete ? "node-done" : "node-today"} pop-in`}>
+                {complete ? <Check /> : <Star />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-medium text-ink">{rowDate(todayISO)}</span>
+                {task && (
+                  <span className="block text-[12px] text-ink-soft">
+                    {task.title} · {task.estMinutes} min
+                  </span>
+                )}
+              </span>
+              <span className={`chip shrink-0 ${complete ? "chip-done" : ""}`}>
+                {complete ? "Done" : "Today"}
+              </span>
             </button>
 
             {nodeOpen && task && (
-              <>
+              <div className="pb-3">
                 <div
                   role="button"
                   tabIndex={0}
@@ -302,7 +275,7 @@ export function MobileTodayScreen({
                   onKeyDown={(event) => tileKey(event, () => setShowDetails((current) => !current))}
                   className="popover pop-in cursor-pointer"
                 >
-                  <h3 className="font-display text-[20px] leading-tight font-bold text-paper">{task.title}</h3>
+                  <h3 className="font-display text-[20px] leading-tight font-bold text-ink">{task.title}</h3>
                   <p className="popover-sub mt-1">
                     {task.kind} · {task.estMinutes} min · +{XP_BY_DIFFICULTY[task.difficulty]} XP
                   </p>
@@ -310,23 +283,12 @@ export function MobileTodayScreen({
                     type="button"
                     onClick={(event) => {
                       event.stopPropagation();
-                      if (task.kind === "quick") onQuickComplete();
-                      else if (platform.kind !== "web") void scanCompletion();
+                      onCompleteDirect();
                     }}
-                    disabled={
-                      complete ||
-                      busy ||
-                      (requiresDesktopProof(task) && (platform.kind === "web" || !pairingReady))
-                    }
-                    className="push-btn push-btn-white mt-4 w-full"
+                    disabled={complete}
+                    className="push-btn mt-4 w-full"
                   >
-                    {busy
-                      ? "Verifying…"
-                      : complete
-                        ? "Completed"
-                        : task.kind === "quick"
-                          ? "Mark complete"
-                          : "Scan completion QR"}
+                    {complete ? "Completed" : "Mark complete"}
                   </button>
                 </div>
 
@@ -337,96 +299,31 @@ export function MobileTodayScreen({
                   <div className="pt-3">
                     <div className="card">
                       <p className="mb-2 text-[14px] font-semibold text-muted">
-                        {complete
-                          ? "Completed today"
-                          : requiresDesktopProof(task)
-                            ? "Proof required"
-                            : formatCountdown(task.deadlineISO, now)}
+                        {complete ? "Completed today" : formatCountdown(task.deadlineISO, now)}
                       </p>
                       <TaskDetails task={task} flat />
-                      {task.kind !== "quick" && (
-                        <>
-                          {!pairingReady && (
-                            <p className="mt-3 text-[14px] font-semibold text-coral-ink">
-                              Link desktop again to verify.
-                            </p>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setShowPaste((current) => !current)}
-                            className="text-btn mt-3"
-                          >
-                            {showPaste ? "Hide code entry" : "Paste code instead"}
-                          </button>
-                          {showPaste && (
-                            <div className="pop-in mt-2">
-                              <textarea
-                                value={completionPaste}
-                                onChange={(event) => setCompletionPaste(event.target.value)}
-                                rows={3}
-                                placeholder="Paste the signed completion payload"
-                                className="field font-mono text-[13px]"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => void useCompletionPaste()}
-                                disabled={!completionPaste.trim() || busy || !pairingReady}
-                                className="push-btn push-btn-white push-btn-sm mt-2 w-full"
-                              >
-                                Use pasted completion
-                              </button>
-                            </div>
-                          )}
-                          {platform.kind === "web" && (
-                            <p className="mt-2 text-[13px] text-muted">Scanning runs in the Android build.</p>
-                          )}
-                        </>
-                      )}
                     </div>
                   </div>
                 </div>
-              </>
+              </div>
             )}
           </div>
         )}
 
         {futureDays.map((day) => (
-          <div key={day.date} className="node-row">
-            <button
-              type="button"
-              className="node node-locked pop-in"
-              aria-label={`${day.date} locked`}
-              aria-expanded={lockedDate === day.date}
-              onClick={() => toggleLocked(day.date)}
-            >
+          <div key={day.date} className="flex items-center gap-3 border-b border-hairline py-3">
+            <span aria-hidden className="node node-locked shrink-0">
               <Lock />
-            </button>
-            {lockedDate === day.date && (
-              <div className="popover popover-neutral pop-in">
-                <p className="font-display text-[18px] font-bold text-muted">Locked</p>
-                <p className="popover-sub mt-1">
-                  {new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, {
-                    weekday: "short",
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </p>
-              </div>
-            )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-medium text-ink-soft">{rowDate(day.date)}</span>
+              <span className="block text-[12px] text-ink-soft">Locked</span>
+            </span>
+            <span className="chip shrink-0">Locked</span>
           </div>
         ))}
       </section>
 
-      <div className={`expand-region ${openPastTask ? "is-open" : ""}`}>
-        <div>
-          {openPastTask && (
-            <TaskDetails task={materializeTask(openPastTask, progress, config.deadlineTime)} />
-          )}
-        </div>
-      </div>
-
-      {notice && <p className="banner banner-correct p-3 text-[15px] font-semibold">{notice}</p>}
-      {error && <p className="banner banner-incorrect p-3 text-[15px] font-semibold">{error}</p>}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   blockConfigSchema,
   learnerProfileSchema,
@@ -8,7 +8,6 @@ import type {
   BlockConfig,
   LearnerProfile,
   LearningPlan,
-  Pairing,
   Progress,
 } from "../domain/schemas";
 import { emptyProgress } from "../domain/xp";
@@ -16,29 +15,35 @@ import { localDateISO } from "../domain/deadline";
 import {
   activeBlockingTask,
   chosenTaskForDay,
-  completeQuickTask,
-  completeTaskFromProof,
+  completeTaskDirect,
+  isPlanComplete,
   materializeTask,
   parseLearningPlan,
   planDayForDate,
-  requiresDesktopProof,
 } from "../domain/plan";
-import { verifyCompletion } from "../domain/qr";
-import type { CompletePayload } from "../domain/qr";
 import { platform } from "../platform";
 import type { BlockerState } from "../platform/types";
 import { DEFAULT_CONFIG } from "./defaults";
-import { migrateStorage, parseStoredPairing } from "./migrations";
+import { migrateStorage } from "./migrations";
 import { STORAGE_KEYS } from "./storageKeys";
 import { parseOrDefault } from "./parse";
-import { MobileLinkScreen } from "../features/mobile/link/MobileLinkScreen";
 import { MobileTodayScreen } from "../features/mobile/today/MobileTodayScreen";
 import { MobilePlanScreen } from "../features/mobile/plan/MobilePlanScreen";
 import { MobileSettingsScreen } from "../features/mobile/settings/MobileSettingsScreen";
+import { OnboardingWizard } from "../features/mobile/setup/OnboardingWizard";
+import { PlanScreen } from "../features/mobile/setup/PlanScreen";
+import { PastePlanScreen } from "../features/mobile/setup/PastePlanScreen";
 import { ProgressScreen } from "../features/progress/ProgressScreen";
 import { Bolt, Book, Flame, Gear, Star } from "../features/shared/Icon";
 
 type Tab = "today" | "plan" | "progress" | "settings";
+
+const CONFETTI = Array.from({ length: 16 }, (_, index) => ({
+  left: `${(index * 6.25 + (index % 4) * 3) % 100}%`,
+  delay: `${(index % 8) * 0.12}s`,
+  duration: `${1.8 + (index % 5) * 0.22}s`,
+  color: ["#00a6f4", "#f6339a", "#e12afb", "#030712", "#74d4ff"][index % 5],
+}));
 
 export function MobileApp() {
   const [ready, setReady] = useState(false);
@@ -47,26 +52,32 @@ export function MobileApp() {
   const [plan, setPlan] = useState<LearningPlan | null>(null);
   const [progress, setProgress] = useState<Progress>(emptyProgress());
   const [config, setConfig] = useState<BlockConfig>(DEFAULT_CONFIG);
-  const [pairing, setPairing] = useState<Pairing | null>(null);
-  const [usedNonces, setUsedNonces] = useState<string[]>([]);
   const [todayChoices, setTodayChoices] = useState<Record<string, string>>({});
   const [blocker, setBlocker] = useState<BlockerState>({ status: "disabled", native: false });
-  const [linking, setLinking] = useState(false);
+  const [showSurvey, setShowSurvey] = useState(false);
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [showPlanChooser, setShowPlanChooser] = useState(false);
+  const [showPastePlan, setShowPastePlan] = useState(false);
+  const [skipName, setSkipName] = useState(false);
+  const [newPlan, setNewPlan] = useState(false);
+  const forcedPlanRef = useRef<string | null>(null);
+  const [celebration, setCelebration] = useState<{
+    title: string;
+    xp: number;
+    days: number;
+  } | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       await migrateStorage(platform.storage);
-      const [profileRaw, planRaw, progressRaw, configRaw, pairingRaw, nonceRaw, deviceRaw, choicesRaw] =
+      const [profileRaw, planRaw, progressRaw, configRaw, choicesRaw] =
         await Promise.all([
           platform.storage.get(STORAGE_KEYS.profile),
           platform.storage.get(STORAGE_KEYS.plan),
           platform.storage.get(STORAGE_KEYS.progress),
           platform.storage.get(STORAGE_KEYS.config),
-          platform.storage.get(STORAGE_KEYS.pairing),
-          platform.storage.get(STORAGE_KEYS.nonces),
-          platform.storage.get(STORAGE_KEYS.deviceId),
           platform.storage.get(STORAGE_KEYS.todayChoices),
         ]);
       if (cancelled) return;
@@ -74,17 +85,6 @@ export function MobileApp() {
       setPlan(parseOrDefault<LearningPlan | null>(planRaw, parseLearningPlan, null));
       setProgress(parseOrDefault<Progress>(progressRaw, progressSchema.parse, emptyProgress()));
       setConfig(parseOrDefault<BlockConfig>(configRaw, blockConfigSchema.parse, DEFAULT_CONFIG));
-      setPairing(parseStoredPairing(pairingRaw));
-      setUsedNonces(
-        parseOrDefault<string[]>(
-          nonceRaw,
-          (value) => {
-            if (!Array.isArray(value)) throw new Error("Expected nonce list");
-            return value.filter((item): item is string => typeof item === "string");
-          },
-          [],
-        ),
-      );
       setTodayChoices(
         parseOrDefault<Record<string, string>>(
           choicesRaw,
@@ -101,8 +101,6 @@ export function MobileApp() {
           {},
         ),
       );
-      const id = deviceRaw ?? crypto.randomUUID();
-      if (!deviceRaw) await platform.storage.set(STORAGE_KEYS.deviceId, id);
       setReady(true);
     })();
     return () => {
@@ -129,16 +127,6 @@ export function MobileApp() {
     if (!ready) return;
     void platform.storage.set(STORAGE_KEYS.config, JSON.stringify(config));
   }, [config, ready]);
-
-  useEffect(() => {
-    if (!ready) return;
-    void platform.storage.set(STORAGE_KEYS.pairing, JSON.stringify(pairing));
-  }, [pairing, ready]);
-
-  useEffect(() => {
-    if (!ready) return;
-    void platform.storage.set(STORAGE_KEYS.nonces, JSON.stringify(usedNonces));
-  }, [usedNonces, ready]);
 
   useEffect(() => {
     if (!ready) return;
@@ -172,6 +160,18 @@ export function MobileApp() {
         : null,
     [plan, progress, config.deadlineTime, today, chosenTaskId],
   );
+  const planComplete = plan ? isPlanComplete(plan, progress, todayChoices) : false;
+  const canCancelNewPlan = Boolean(profile);
+
+  useEffect(() => {
+    if (!ready || !profile || !plan || celebration || showSurvey || showBuilder) return;
+    if (showPlanChooser || showPastePlan) return;
+    if (!planComplete || forcedPlanRef.current === plan.id) return;
+    forcedPlanRef.current = plan.id;
+    setNewPlan(true);
+    setSkipName(true);
+    setShowSurvey(true);
+  }, [ready, profile, plan, planComplete, celebration, showSurvey, showBuilder, showPlanChooser, showPastePlan]);
 
   useEffect(() => {
     if (!ready) return;
@@ -196,65 +196,97 @@ export function MobileApp() {
     setTodayChoices((current) => ({ ...current, [today]: taskId }));
   }
 
-  function completeQuick() {
+  function completeDirect() {
     if (!todayTask) return;
     try {
-      setProgress(completeQuickTask(progress, todayTask).progress);
+      const nextProgress = completeTaskDirect(progress, todayTask).progress;
+      const wasComplete = plan ? isPlanComplete(plan, progress, todayChoices) : false;
+      const isComplete = plan ? isPlanComplete(plan, nextProgress, todayChoices) : false;
+      setProgress(nextProgress);
+      if (plan && !wasComplete && isComplete) {
+        setCelebration({
+          title: plan.title,
+          xp: nextProgress.xp,
+          days: plan.days.length,
+        });
+      }
     } catch {
       return;
     }
   }
 
-  async function acceptCompletion(raw: string) {
-    if (!todayTask) throw new Error("No task for today.");
-    if (!requiresDesktopProof(todayTask)) {
-      throw new Error("Quick tasks are completed on the phone without a QR.");
-    }
-    const payload: CompletePayload = await verifyCompletion(raw, pairing, usedNonces);
-    if (payload.taskId !== todayTask.id || payload.date !== todayTask.date) {
-      throw new Error("Completion QR does not match today's task.");
-    }
-    setProgress(completeTaskFromProof(progress, todayTask, payload).progress);
-    setUsedNonces((current) => [...current, payload.nonce].slice(-200));
-  }
-
-  function linkPackage(
-    nextProfile: LearnerProfile,
-    nextPlan: LearningPlan,
-    device: string,
-    publicKey: string,
-  ) {
-    setProfile(nextProfile);
+  function applyPlan(nextPlan: LearningPlan) {
     setPlan(nextPlan);
-    setPairing({ deviceId: device, publicKey, pairedAt: new Date().toISOString() });
-    setUsedNonces([]);
-    setTodayChoices({});
-    setLinking(false);
+    setShowBuilder(false);
+    setShowPastePlan(false);
+    setNewPlan(false);
     setTab("today");
   }
 
-  async function disconnect() {
-    await Promise.all([
-      platform.storage.remove(STORAGE_KEYS.profile),
-      platform.storage.remove(STORAGE_KEYS.plan),
-      platform.storage.remove(STORAGE_KEYS.pairing),
-      platform.storage.remove(STORAGE_KEYS.nonces),
-      platform.storage.remove(STORAGE_KEYS.todayChoices),
-    ]);
-    setProfile(null);
-    setPlan(null);
-    setPairing(null);
-    setUsedNonces([]);
-    setTodayChoices({});
-    setLinking(false);
+  function completeSurvey(nextProfile: LearnerProfile) {
+    setProfile(nextProfile);
+    setShowSurvey(false);
+    setSkipName(false);
+    setNewPlan(true);
+    setShowBuilder(true);
+  }
+
+  function startNewPlan() {
+    setShowPlanChooser(true);
+  }
+
+  function chooseScratch() {
+    setShowPlanChooser(false);
+    setNewPlan(true);
+    setSkipName(true);
+    setShowSurvey(true);
+  }
+
+  function choosePaste() {
+    setShowPlanChooser(false);
+    setNewPlan(false);
+    setShowPastePlan(true);
+  }
+
+  function editPlan() {
+    setShowPlanChooser(false);
+    setNewPlan(false);
+    setShowBuilder(true);
+  }
+
+  function cancelSurvey() {
+    setShowSurvey(false);
+    setSkipName(false);
+    setNewPlan(false);
     setTab("today");
+  }
+
+  function cancelBuilder() {
+    setShowBuilder(false);
+    setNewPlan(false);
+  }
+
+  function resetProgress() {
+    setProgress(emptyProgress());
+    setTodayChoices({});
   }
 
   if (!ready) {
     return <p className="py-10 text-center text-[15px] text-muted">Loading…</p>;
   }
 
-  const needsLink = !profile || !plan || !pairing || linking;
+  if (showSurvey || !profile) {
+    return (
+      <OnboardingWizard
+        initialProfile={profile}
+        skipName={skipName}
+        blank={newPlan}
+        onComplete={completeSurvey}
+        onCancel={canCancelNewPlan ? cancelSurvey : undefined}
+      />
+    );
+  }
+
   const tabs = [
     ["today", "Today", Star],
     ["plan", "Plan", Book],
@@ -264,9 +296,9 @@ export function MobileApp() {
   const activeIndex = tabs.findIndex(([key]) => key === tab);
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col bg-transparent">
-      <header className="app-header sticky top-0 z-10 flex items-center justify-between gap-3 bg-paper pb-3">
-        <h1 className="font-display text-[28px] leading-none font-bold text-leaf">Skill Day</h1>
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col bg-white">
+      <header className="app-header sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-hairline-strong bg-white pb-2">
+        <h1 className="font-display text-[19px] leading-none font-semibold tracking-tight text-ink">Skill Day</h1>
         <div className="flex items-center gap-2">
           {progress.xp > 0 && (
             <span className="chip chip-xp">
@@ -283,11 +315,35 @@ export function MobileApp() {
         </div>
       </header>
 
-      <main className="flex-1 px-4 py-4 pb-28">
-        {needsLink ? (
-          <MobileLinkScreen
-            onCancel={profile && plan && pairing && linking ? () => setLinking(false) : undefined}
-            onLinked={(pkg, qr) => linkPackage(pkg.profile, pkg.plan, qr.deviceId, qr.publicKey)}
+      <main className="flex-1 px-4 py-4 pb-20">
+        {showPlanChooser ? (
+          <div className="flex flex-col gap-4">
+            <h2 className="font-display text-[20px] font-bold text-heading">New plan</h2>
+            <button onClick={chooseScratch} className="push-btn push-btn-green w-full">
+              Create from scratch
+            </button>
+            <button onClick={choosePaste} className="push-btn push-btn-white w-full">
+              Paste existing plan
+            </button>
+            <button onClick={() => setShowPlanChooser(false)} className="text-link self-start">
+              Cancel
+            </button>
+          </div>
+        ) : showPastePlan ? (
+          <PastePlanScreen
+            profile={profile}
+            onPlan={applyPlan}
+            onCancel={() => setShowPastePlan(false)}
+          />
+        ) : showBuilder ? (
+          <PlanScreen
+            profile={profile}
+            plan={plan}
+            fresh={newPlan}
+            backLabel={newPlan ? "Cancel" : "Back"}
+            onPlan={applyPlan}
+            onProfile={setProfile}
+            onBack={canCancelNewPlan ? cancelBuilder : undefined}
           />
         ) : tab === "today" ? (
           <MobileTodayScreen
@@ -298,32 +354,51 @@ export function MobileApp() {
             config={config}
             blocker={blocker}
             now={now}
-            pairingReady={Boolean(pairing)}
             onChoose={chooseTask}
-            onQuickComplete={completeQuick}
-            onCompletionRaw={acceptCompletion}
+            onCompleteDirect={completeDirect}
           />
         ) : tab === "plan" ? (
-          <MobilePlanScreen plan={plan} progress={progress} />
+          <div className="flex flex-col gap-4">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {plan && (
+                <button onClick={editPlan} className="push-btn push-btn-white w-full">
+                  Edit plan
+                </button>
+              )}
+              <button onClick={startNewPlan} className="push-btn push-btn-green w-full">
+                New plan
+              </button>
+            </div>
+            {plan ? (
+              <MobilePlanScreen plan={plan} progress={progress} />
+            ) : (
+              <div>
+                <h2 className="font-display text-[20px] font-bold text-heading">Your plan</h2>
+                <p className="mt-1 text-[14px] text-muted">No plan yet.</p>
+              </div>
+            )}
+          </div>
         ) : tab === "progress" ? (
           <ProgressScreen progress={progress} />
         ) : (
           <MobileSettingsScreen
+            profile={profile}
             config={config}
             onChange={setConfig}
-            pairing={pairing}
-            onRelink={() => setLinking(true)}
-            onDisconnect={disconnect}
+            onProfileName={(name) =>
+              setProfile({ ...profile, displayName: name, updatedAt: new Date().toISOString() })
+            }
+            onResetProgress={resetProgress}
           />
         )}
       </main>
 
-      {!needsLink && (
-        <nav className="app-tabbar fixed bottom-0 left-1/2 z-10 w-full max-w-2xl -translate-x-1/2 border-t-2 border-line bg-paper pt-2">
+      {!showBuilder && !showPlanChooser && !showPastePlan && (
+        <nav className="app-tabbar fixed bottom-0 left-1/2 z-10 w-full max-w-2xl -translate-x-1/2 border-t border-hairline-strong bg-white pt-1">
           <div className="relative flex w-full">
             <div
               aria-hidden
-              className="tabbar-pill absolute inset-y-0 left-0 w-1/4 rounded-2xl bg-selected"
+              className="tabbar-pill absolute bottom-0 left-0 h-[3px] w-1/4 rounded-full bg-sky"
               style={{ transform: `translateX(${activeIndex * 100}%)` }}
             />
             {tabs.map(([key, label, Icon]) => {
@@ -334,16 +409,60 @@ export function MobileApp() {
                   onClick={() => setTab(key)}
                   aria-label={label}
                   aria-current={active ? "page" : undefined}
-                  className={`relative z-10 flex min-h-14 flex-1 items-center justify-center rounded-xl bg-transparent ${
-                    active ? "text-selected-ink" : "text-muted"
+                  className={`relative z-10 flex min-h-9 flex-1 items-center justify-center rounded-xl bg-transparent ${
+                    active ? "text-ink" : "text-ink-soft"
                   }`}
                 >
-                  <Icon size={27} />
+                  <Icon size={24} />
                 </button>
               );
             })}
           </div>
         </nav>
+      )}
+
+      {celebration && (
+        <div
+          className="celebrate-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="plan-complete-title"
+        >
+          <div aria-hidden className="celebrate-confetti">
+            {CONFETTI.map((piece, index) => (
+              <span
+                key={index}
+                className="celebrate-piece"
+                style={{
+                  left: piece.left,
+                  animationDelay: piece.delay,
+                  animationDuration: piece.duration,
+                  backgroundColor: piece.color,
+                }}
+              />
+            ))}
+          </div>
+          <div className="celebrate-card">
+            <h2
+              id="plan-complete-title"
+              className="font-display text-[34px] leading-[1.08] font-bold tracking-tight text-heading"
+            >
+              Plan complete!
+            </h2>
+            <p className="mt-2 text-[15px] text-muted">
+              {celebration.title} · {celebration.days} days · {celebration.xp} XP
+            </p>
+            <button
+              onClick={() => {
+                setCelebration(null);
+                startNewPlan();
+              }}
+              className="push-btn push-btn-green mt-5 w-full"
+            >
+              Create new plan
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

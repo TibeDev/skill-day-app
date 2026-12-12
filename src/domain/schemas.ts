@@ -136,13 +136,18 @@ export const learnerProfileSchema = z.object({
   dailyMinutes: z.number().int().positive().default(60),
   targetSkills: z.array(z.string()).default([]),
   existingSkills: z.array(z.object({ name: z.string(), level: z.string() })).default([]),
+  skillLevels: z
+    .array(z.object({ name: z.string(), level: z.string(), focus: z.string().default("") }))
+    .default([]),
   desiredOutcome: z.string().default(""),
+  specificFocus: z.string().default(""),
   pastAttempts: z.string().default(""),
   pace: z.string().default(""),
   scheduleNote: z.string().default(""),
   preferredFormats: z.array(preferredFormatSchema).default([]),
   constraints: z.string().default(""),
   motivation: z.string().default(""),
+  anythingElse: z.string().default(""),
   surveyResponses: z.array(surveyAnswerSchema).default([]),
   agentBrief: z.string().default(""),
   onboardingCompletedAt: z.string().optional(),
@@ -153,14 +158,6 @@ export type LearnerProfile = z.infer<typeof learnerProfileSchema>;
 
 export const userProfileSchema = learnerProfileSchema;
 export type UserProfile = LearnerProfile;
-
-export const syncPackageSchema = z.object({
-  version: z.literal(1),
-  profile: learnerProfileSchema,
-  plan: learningPlanSchema,
-  issuedAt: z.number(),
-});
-export type SyncPackage = z.infer<typeof syncPackageSchema>;
 
 export const submissionSchema = z.object({
   id: z.string().min(1),
@@ -212,10 +209,3 @@ export const aiSettingsSchema = z.object({
   acpArgs: z.array(z.string()).optional(),
 });
 export type AiSettings = z.infer<typeof aiSettingsSchema>;
-
-export const pairingSchema = z.object({
-  deviceId: z.string().min(1),
-  publicKey: z.string().min(1),
-  pairedAt: z.string().min(1),
-});
-export type Pairing = z.infer<typeof pairingSchema>;

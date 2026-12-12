@@ -1,23 +1,6 @@
 import type { StoragePort } from "../platform/types";
-import { learnerProfileSchema, pairingSchema, progressSchema } from "../domain/schemas";
-import type { Pairing } from "../domain/schemas";
+import { learnerProfileSchema, progressSchema } from "../domain/schemas";
 import { STORAGE_KEYS, STORAGE_VERSION } from "./storageKeys";
-
-export function parseStoredPairing(raw: string | null): Pairing | null {
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as Record<string, unknown>;
-    const candidate = {
-      deviceId: value.deviceId,
-      publicKey: value.publicKey ?? value.publicKeyPem,
-      pairedAt: value.pairedAt,
-    };
-    const parsed = pairingSchema.safeParse(candidate);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
 
 function migrateProgress(raw: string | null): string | null {
   if (!raw) return null;
@@ -55,9 +38,8 @@ export async function migrateStorage(storage: StoragePort): Promise<void> {
   const version = await storage.get(STORAGE_KEYS.schemaVersion);
   if (version === STORAGE_VERSION) return;
 
-  const [profileRaw, pairingRaw, progressRaw] = await Promise.all([
+  const [profileRaw, progressRaw] = await Promise.all([
     storage.get(STORAGE_KEYS.profile),
-    storage.get(STORAGE_KEYS.pairing),
     storage.get(STORAGE_KEYS.progress),
   ]);
 
@@ -67,9 +49,6 @@ export async function migrateStorage(storage: StoragePort): Promise<void> {
       await storage.set(STORAGE_KEYS.profile, JSON.stringify(profile));
     } catch {}
   }
-
-  const pairing = parseStoredPairing(pairingRaw);
-  if (pairing) await storage.set(STORAGE_KEYS.pairing, JSON.stringify(pairing));
 
   const progress = migrateProgress(progressRaw);
   if (progress) await storage.set(STORAGE_KEYS.progress, progress);

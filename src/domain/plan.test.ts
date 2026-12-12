@@ -9,9 +9,9 @@ import type {
 import {
   activeBlockingTask,
   assembleLearningPlan,
-  completeQuickTask,
-  completeTaskFromProof,
+  completeTaskDirect,
   chosenTaskForDay,
+  isPlanComplete,
   materializeTask,
   parseLearningPlan,
   planDates,
@@ -30,13 +30,16 @@ const profile: LearnerProfile = {
   dailyMinutes: 60,
   targetSkills: ["HTML"],
   existingSkills: [],
+  skillLevels: [{ name: "HTML", level: "Beginner", focus: "" }],
   desiredOutcome: "",
+  specificFocus: "",
   pastAttempts: "",
   pace: "",
   scheduleNote: "",
   preferredFormats: ["project"],
   constraints: "",
   motivation: "",
+  anythingElse: "",
   surveyResponses: [],
   agentBrief: "Build a small website.",
   onboardingCompletedAt: "2026-12-11T00:00:00.000Z",
@@ -199,7 +202,7 @@ describe("materialization and status", () => {
     expect(task.deadlineISO).toBe(deadlineFor("2026-12-11", "19:00"));
     expect(task.status).toBe("todo");
 
-    const done = completeQuickTask(
+    const done = completeTaskDirect(
       emptyProgress(),
       daily(plan.days[0].tasks[0]),
     ).progress;
@@ -215,7 +218,7 @@ describe("materialization and status", () => {
 
   it("stops blocking once the task is complete", () => {
     const plan = planFor(1);
-    const done = completeQuickTask(emptyProgress(), daily(plan.days[0].tasks[0])).progress;
+    const done = completeTaskDirect(emptyProgress(), daily(plan.days[0].tasks[0])).progress;
     expect(activeBlockingTask(plan, done, "19:00", "2026-12-11")).toBeNull();
   });
 
@@ -226,54 +229,43 @@ describe("materialization and status", () => {
     expect(planDayStatus(plan.days[1], progress, "2026-12-12")).toBe("today");
     expect(planDayStatus(plan.days[2], progress, "2026-12-12")).toBe("upcoming");
   });
+
+  it("detects a complete plan from the chosen task of every day", () => {
+    const days = planDates("2026-12-11", 2);
+    const first = task(days[0], "first");
+    const second = task(days[1], "second");
+    const built = assembleLearningPlan({
+      title: "Complete plan",
+      startDate: days[0],
+      profileId: profile.id,
+      sourceProfileUpdatedAt: profile.createdAt,
+      generatedBy: "manual",
+      days: [
+        { date: days[0], tasks: [first] },
+        { date: days[1], tasks: [second] },
+      ],
+    });
+    const progress = { ...emptyProgress(), completedTaskIds: ["first"] };
+    expect(isPlanComplete(built, progress)).toBe(false);
+    expect(isPlanComplete(built, { ...progress, completedTaskIds: ["first", "second"] })).toBe(true);
+  });
 });
 
 describe("completion gates", () => {
   it("completes quick tasks on the phone", () => {
-    const result = completeQuickTask(emptyProgress(), daily(task("2026-12-11")));
+    const result = completeTaskDirect(emptyProgress(), daily(task("2026-12-11")));
     expect(result.progress.completedTaskIds).toEqual(["task-2026-12-11"]);
   });
 
-  it("rejects project completion on the phone", () => {
+  it("completes a project directly on the phone", () => {
     const project = daily(task("2026-12-11", "project-1", "project"));
-    expect(() => completeQuickTask(emptyProgress(), project)).toThrow(/quick/i);
+    const result = completeTaskDirect(emptyProgress(), project);
+    expect(result.progress.completedTaskIds).toContain("project-1");
+    expect(result.progress.xp).toBeGreaterThan(0);
   });
 
-  it("accepts desktop proof for a project and carries the score", () => {
-    const project = daily(task("2026-12-11", "project-1", "project"));
-    const result = completeTaskFromProof(emptyProgress(), project, {
-      type: "complete",
-      taskId: project.id,
-      date: project.date,
-      nonce: "n1",
-      exp: 9999999999,
-      score: 92,
-      scoreMax: 100,
-    });
-    expect(result.progress.completedTaskIds).toEqual(["project-1"]);
-  });
-
-  it("rejects desktop proof for quick tasks or a different day", () => {
-    const quick = daily(task("2026-12-11"));
-    expect(() =>
-      completeTaskFromProof(emptyProgress(), quick, {
-        type: "complete",
-        taskId: quick.id,
-        date: quick.date,
-        nonce: "n1",
-        exp: 9999999999,
-      }),
-    ).toThrow(/Quick/i);
-
-    const project = daily(task("2026-12-11", "project-1", "project"));
-    expect(() =>
-      completeTaskFromProof(emptyProgress(), project, {
-        type: "complete",
-        taskId: project.id,
-        date: "2026-12-12",
-        nonce: "n1",
-        exp: 9999999999,
-      }),
-    ).toThrow(/match/i);
+  it("rejects direct completion when the task is already passed", () => {
+    const project = daily(task("2026-12-11", "project-1", "project"), "passed");
+    expect(() => completeTaskDirect(emptyProgress(), project)).toThrow(/complete/i);
   });
 });

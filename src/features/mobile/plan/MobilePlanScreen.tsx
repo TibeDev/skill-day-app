@@ -42,44 +42,49 @@ export function MobilePlanScreen({
         </p>
       </div>
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col border-t border-hairline">
         {plan.days.map((day) => {
           const status = planDayStatus(day, progress, today);
           const locked = status === "upcoming";
           const open = expanded === day.date && !locked;
           return (
-            <div key={day.date} className="flex items-start gap-3">
-              <span
-                aria-hidden="true"
-                className={`node node-sm mt-2 shrink-0 ${
-                  status === "done" ? "node-done" : status === "today" ? "node-today" : "node-locked"
+            <div key={day.date} className="border-b border-hairline">
+              <div
+                role="button"
+                tabIndex={locked ? -1 : 0}
+                aria-expanded={locked ? undefined : open}
+                onClick={locked ? undefined : () => toggle(day.date)}
+                onKeyDown={locked ? undefined : (event) => rowKey(event, day.date)}
+                className={`flex w-full items-center gap-3 py-3 ${
+                  locked ? "cursor-default" : "cursor-pointer"
                 }`}
               >
-                {status === "done" ? <Check /> : status === "today" ? <Star /> : <Lock />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div
-                  role="button"
-                  tabIndex={locked ? -1 : 0}
-                  aria-expanded={locked ? undefined : open}
-                  onClick={locked ? undefined : () => toggle(day.date)}
-                  onKeyDown={locked ? undefined : (event) => rowKey(event, day.date)}
-                  className={`card py-3 ${locked ? "cursor-default" : "cursor-pointer hover:border-[#c9c9c9]"}`}
+                <span
+                  aria-hidden="true"
+                  className={`node node-sm shrink-0 ${
+                    status === "done" ? "node-done" : status === "today" ? "node-today" : "node-locked"
+                  }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[16px] font-semibold text-heading">
-                      Day {day.index + 1} · {day.date}
+                  {status === "done" ? <Check /> : status === "today" ? <Star /> : <Lock />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={`text-[14px] font-medium ${locked ? "text-ink-soft" : "text-ink"}`}>
+                    Day {day.index + 1} · {day.date}
+                  </p>
+                  {!locked && (
+                    <p className="text-[12px] text-ink-soft">
+                      {status === "done" ? "Done" : status === "today" ? "Today" : "Missed"}
                     </p>
-                    <span className="text-[14px] text-muted">{STATUS_LABEL[status]}</span>
-                  </div>
+                  )}
                 </div>
+                <span className="chip shrink-0">{STATUS_LABEL[status]}</span>
+              </div>
 
-                <div className={`expand-region ${open ? "is-open" : ""}`}>
-                  <div className="flex flex-col gap-2 pt-2">
-                    {day.tasks.map((item) => (
-                      <TaskDetails key={item.id} task={materializeTask(item, progress, "23:59")} />
-                    ))}
-                  </div>
+              <div className={`expand-region ${open ? "is-open" : ""}`}>
+                <div className="flex flex-col gap-2 pb-3">
+                  {day.tasks.map((item) => (
+                    <TaskDetails key={item.id} task={materializeTask(item, progress, "23:59")} />
+                  ))}
                 </div>
               </div>
             </div>

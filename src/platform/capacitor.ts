@@ -1,5 +1,6 @@
 import { Preferences } from "@capacitor/preferences";
-import type { BlockerPort, Platform, StoragePort } from "./types";
+import { Clipboard } from "@capacitor/clipboard";
+import type { BlockerPort, ClipboardPort, Platform, StoragePort } from "./types";
 import { webBlocker } from "./web-mock";
 import { BlockerNative } from "./blocker-native";
 
@@ -59,6 +60,16 @@ export const capacitorBlocker: BlockerPort = {
   },
 };
 
+const clipboard: ClipboardPort = {
+  async read() {
+    const { value } = await Clipboard.read();
+    return value;
+  },
+  async write(value) {
+    await Clipboard.write({ string: value });
+  },
+};
+
 export function createCapacitorPlatform(): Platform {
-  return { kind: "capacitor", storage, blocker: capacitorBlocker };
+  return { kind: "capacitor", storage, blocker: capacitorBlocker, clipboard };
 }

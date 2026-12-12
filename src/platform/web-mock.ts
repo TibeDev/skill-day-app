@@ -1,4 +1,4 @@
-import type { BlockerPort, BlockerState, Platform, StoragePort } from "./types";
+import type { BlockerPort, BlockerState, ClipboardPort, Platform, StoragePort } from "./types";
 import { shouldBlock } from "../domain/deadline";
 import type { BlockConfig } from "../domain/schemas";
 
@@ -39,6 +39,15 @@ export const webBlocker: BlockerPort = {
   },
 };
 
+export const webClipboard: ClipboardPort = {
+  async read() {
+    return navigator.clipboard.readText();
+  },
+  async write(value) {
+    await navigator.clipboard.writeText(value);
+  },
+};
+
 export function createWebPlatform(): Platform {
-  return { kind: "web", storage: webStorage, blocker: webBlocker };
+  return { kind: "web", storage: webStorage, blocker: webBlocker, clipboard: webClipboard };
 }

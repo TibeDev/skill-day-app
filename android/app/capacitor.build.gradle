@@ -8,7 +8,7 @@ android {
 }
 
 dependencies {
-    implementation project(':capacitor-mlkit-barcode-scanning')
+    implementation project(':capacitor-clipboard')
     implementation project(':capacitor-preferences')
 
 }

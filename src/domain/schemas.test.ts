@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockConfigSchema, dailyTaskSchema, difficultySchema } from "./schemas";
+import { blockConfigSchema, dailyTaskSchema, difficultySchema, learnerProfileSchema } from "./schemas";
 
 const task = {
   id: "task-1",
@@ -41,5 +41,22 @@ describe("schemas", () => {
       blockedPackages: ["com.instagram.android"],
     });
     expect(result.screenTimeLimitMinutes).toBe(120);
+  });
+
+  it("defaults a legacy profile to the new survey fields", () => {
+    const result = learnerProfileSchema.parse({
+      id: "p1",
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    expect(result.skillLevels).toEqual([]);
+    expect(result.specificFocus).toBe("");
+    expect(result.anythingElse).toBe("");
+    expect(
+      learnerProfileSchema.parse({
+        id: "p2",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        skillLevels: [{ name: "Spanish", level: "Beginner" }],
+      }).skillLevels[0].focus,
+    ).toBe("");
   });
 });

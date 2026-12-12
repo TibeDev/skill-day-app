@@ -9,7 +9,6 @@ export const STORAGE_KEYS = {
   progress: "progress",
   evaluations: "evaluations",
   deviceId: "device.id",
-  pairing: "pairing",
   nonces: "completion.nonces",
   todayChoices: "todayChoices",
 } as const;

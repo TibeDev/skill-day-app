@@ -14,19 +14,19 @@ function PermissionRow({
   onOpen?: () => void;
 }) {
   return (
-    <div className="flex min-h-14 items-center justify-between gap-3 border-b-2 border-line py-2 last:border-b-0">
+    <div className="flex min-h-14 items-center justify-between gap-3 border-b border-hairline-strong py-2 last:border-b-0">
       <div>
         <p className="flex items-center gap-2 font-semibold text-heading">
           <span
             aria-hidden="true"
-            className={`inline-block h-3 w-3 rounded-full ${granted ? "bg-leaf" : "bg-coral"}`}
+            className={`inline-block h-3 w-3 rounded-full ${granted ? "bg-sky-deep" : "bg-pink-deep"}`}
           />
           {label}
         </p>
         <p className="text-[13px] text-muted">{detail}</p>
       </div>
       {!granted && onOpen && (
-        <button onClick={onOpen} className="push-btn push-btn-green push-btn-sm shrink-0">
+        <button onClick={onOpen} className="push-btn push-btn-white push-btn-sm shrink-0">
           Grant
         </button>
       )}
@@ -117,7 +117,7 @@ export function BlockerPermissionsPanel() {
     <section className="card">
       <h2 className="font-display text-[20px] font-bold text-heading">Native blocking</h2>
       <p className="mt-1 text-[14px] text-muted">
-        Native app blocking runs in the Android build. Desktop and browser show simulated status.
+        Native app blocking runs in the Android build. This preview shows simulated status.
       </p>
     </section>
   );
