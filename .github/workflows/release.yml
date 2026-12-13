@@ -52,3 +52,40 @@ jobs:
               --generate-notes \
               --latest
           fi
+
+  ios:
+    needs: release
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap add ios
+      - name: Build unsigned .ipa
+        run: |
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -archivePath "$RUNNER_TEMP/SkillDay.xcarchive" \
+            archive
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/SkillDay.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry "skill-day-${GITHUB_REF_NAME#v}-unsigned.ipa" Payload
+      - name: Publish iOS .ipa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IPA="$RUNNER_TEMP/ipa/skill-day-${GITHUB_REF_NAME#v}-unsigned.ipa"
+          gh release upload "$GITHUB_REF_NAME" "$IPA" --clobber

@@ -11,7 +11,7 @@
 - Android version name: keep equal to the `package.json` version.
 - Android version code: increment by one for every release.
 
-The release workflow is `.github/workflows/release.yml`. Pushing a `v*` tag runs tests, builds the web app, builds the Android debug APK, creates the GitHub release, and attaches the APK.
+The release workflow is `.github/workflows/release.yml`. Pushing a `v*` tag runs tests, builds the web app, builds the Android debug APK, creates the GitHub release, and attaches the APK. A second job on macOS builds an unsigned iOS `.ipa` and attaches it to the same release.
 
 ## Supported release types
 
@@ -22,9 +22,10 @@ The release workflow is `.github/workflows/release.yml`. Pushing a `v*` tag runs
 - Target branch: `main`
 - GitHub release: not a pre-release
 - Artifact: debug APK for sideloading, clearly labeled as a debug build
+- Artifact: unsigned iOS `.ipa`, installable only after re-signing
 - Workflow: `Release`
 
-The project is experimental. A GitHub release is not a Play Store release, and the APK is not production-signed.
+The project is experimental. A GitHub release is not a Play Store or App Store release. The APK is not production-signed, and the iOS `.ipa` is unsigned.
 
 No beta, alpha, release-candidate, or nightly channels are configured.
 
@@ -98,7 +99,9 @@ Run from the repository root.
    - The GitHub release exists and is marked latest.
    - The release is not a pre-release.
    - `skill-day-<version>-debug.apk` is attached.
+   - `skill-day-<version>-unsigned.ipa` is attached.
    - The APK installs and launches on Android.
+   - The `.ipa` is unsigned; install it only after re-signing with a tool such as Sideloadly or AltStore.
 
    ```bash
    adb install -r /tmp/skill-day-release-check/skill-day-<version>-debug.apk
@@ -127,4 +130,5 @@ rm "skill-day-<version>-debug.apk"
 ## Known limitations
 
 - No release signing configuration exists. Do not call the attached APK production-ready or upload it to a store.
+- The iOS `.ipa` is unsigned. It does not install directly on a device; it must be re-signed first. No App Store or TestFlight upload is configured.
 - No changelog file is maintained. GitHub generates release notes from commits since the previous tag.
