@@ -132,3 +132,4 @@ rm "skill-day-<version>-debug.apk"
 - No release signing configuration exists. Do not call the attached APK production-ready or upload it to a store.
 - The iOS `.ipa` is unsigned. It does not install directly on a device; it must be re-signed first. No App Store or TestFlight upload is configured.
 - No changelog file is maintained. GitHub generates release notes from commits since the previous tag.
+- The APK is signed with the GitHub Actions runner's debug keystore. This differs from a locally built debug APK, so `adb install -r` over a local debug install fails with a signature mismatch. Uninstall first, which wipes app data, or use a locally built APK for updates.
