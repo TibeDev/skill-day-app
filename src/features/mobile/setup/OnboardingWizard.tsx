@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import type { LearnerProfile, PreferredFormat } from "../../../domain/schemas";
+import type { LearnerProfile, PreferredFormat, SavedSkill } from "../../../domain/schemas";
 import type { SavedSkillInput } from "../../../domain/skills";
 import { ArrowLeft, X } from "../../shared/Icon";
 import {
@@ -16,7 +16,7 @@ const STEPS = [
   {
     key: "basics",
     question: "Let's set up your coach",
-    helper: "This is how your coach will talk to you. Next you will make or import a plan.",
+    helper: "Next you will set up the plan prompt.",
     optional: false,
   },
   {
@@ -40,7 +40,52 @@ const STEPS = [
   {
     key: "review",
     question: "Ready to save your profile?",
-    helper: "Next you will make or import a plan. You can change this later.",
+    helper: "Check your answers. Next you will set up the plan prompt.",
+    optional: false,
+  },
+] as const;
+
+const FIRST_RUN_STEPS = [
+  {
+    key: "basics",
+    question: "What's your name?",
+    helper: "Your coach uses it to greet you. You can change it later.",
+    optional: false,
+  },
+  {
+    key: "choice",
+    question: "Import or create a plan?",
+    helper: "Import one you already have, or answer a few questions to build a new one.",
+    optional: false,
+  },
+  {
+    key: "goal",
+    question: "What do you want to get better at?",
+    helper: "This shapes the plan and the project you build.",
+    optional: false,
+  },
+  {
+    key: "skills",
+    question: "What skills do you want to improve?",
+    helper: "Add one skill. Add more if you like.",
+    optional: false,
+  },
+  {
+    key: "learning",
+    question: "How do you like to learn?",
+    helper: "Pick any that sound good.",
+    optional: true,
+  },
+  {
+    key: "extras",
+    question: "Anything else your coach should know?",
+    helper: "Skip anything you do not want to answer.",
+    optional: true,
+  },
+  {
+    key: "review",
+    question: "Ready to save your profile?",
+    helper: "Check your answers. Next you will set up the plan prompt.",
     optional: false,
   },
 ] as const;
@@ -107,14 +152,25 @@ export function OnboardingWizard({
   initialProfile,
   skipName = false,
   blank = false,
+  finishLabel = "Finish setup",
+  savedSkills = [],
+  onSavedSkillUpdate,
   onComplete,
   onCancel,
+  onImport,
 }: {
   initialProfile: LearnerProfile | null;
   skipName?: boolean;
   blank?: boolean;
+  finishLabel?: string;
+  savedSkills?: SavedSkill[];
+  onSavedSkillUpdate?: (
+    id: string,
+    patch: Partial<Pick<SavedSkill, "name" | "level" | "focus">>,
+  ) => void;
   onComplete: (profile: LearnerProfile, savedSkills: SavedSkillInput[]) => void;
   onCancel?: () => void;
+  onImport?: (displayName: string) => void;
 }) {
   const seed = blank ? null : initialProfile;
   const seededName = seed?.displayName ?? (skipName ? (initialProfile?.displayName ?? "") : "");
@@ -123,11 +179,23 @@ export function OnboardingWizard({
   const [desiredOutcome, setDesiredOutcome] = useState(seed?.desiredOutcome ?? "");
   const skillInputs = useRef<(HTMLInputElement | null)[]>([]);
   const [skillRows, setSkillRows] = useState<SkillRow[]>(() => {
+    const attach = (skill: { name: string; level: string; focus: string }): SkillRow => {
+      const saved = savedSkills.find(
+        (item) => item.name.trim().toLowerCase() === skill.name.trim().toLowerCase(),
+      );
+      return {
+        name: skill.name,
+        level: saved?.level ?? skill.level,
+        focus: saved?.focus ?? skill.focus,
+        save: true,
+        savedSkillId: saved?.id,
+      };
+    };
     if (seed?.skillLevels.length) {
-      return seed.skillLevels.map((skill) => ({ ...skill, save: true }));
+      return seed.skillLevels.map(attach);
     }
     if (seed?.targetSkills.length) {
-      return seed.targetSkills.map((name) => ({ name, level: "", focus: "", save: true }));
+      return seed.targetSkills.map((name) => attach({ name, level: "", focus: "" }));
     }
     return [{ name: "", level: "", focus: "", save: true }];
   });
@@ -139,7 +207,8 @@ export function OnboardingWizard({
   const [anythingElse, setAnythingElse] = useState(seed?.anythingElse ?? "");
   const [brief, setBrief] = useState(seed ? briefDraft(seed) : "");
   const [error, setError] = useState("");
-  const currentStep = STEPS[step]?.key ?? "review";
+  const steps = onImport ? FIRST_RUN_STEPS : STEPS;
+  const currentStep = steps[step]?.key ?? "review";
 
   const profile = useMemo<LearnerProfile>(() => {
     const now = new Date().toISOString();
@@ -186,7 +255,39 @@ export function OnboardingWizard({
     });
   }
 
+  function addSavedSkill(saved: SavedSkill) {
+    const exists = skillRows.some(
+      (row) => row.name.trim().toLowerCase() === saved.name.trim().toLowerCase(),
+    );
+    if (exists) return;
+    const nextIndex = skillRows.length;
+    setSkillRows((current) => [
+      ...current,
+      {
+        name: saved.name,
+        level: saved.level,
+        focus: saved.focus,
+        save: true,
+        savedSkillId: saved.id,
+      },
+    ]);
+    requestAnimationFrame(() => {
+      const input = skillInputs.current[nextIndex];
+      input?.scrollIntoView({ block: "center" });
+      input?.focus();
+    });
+  }
+
   function updateSkillRow(index: number, patch: Partial<SkillRow>) {
+    const row = skillRows[index];
+    if (row?.savedSkillId && onSavedSkillUpdate) {
+      const nextName = (patch.name ?? row.name).trim();
+      onSavedSkillUpdate(row.savedSkillId, {
+        ...(nextName ? { name: nextName } : {}),
+        ...(patch.level !== undefined ? { level: patch.level } : {}),
+        ...(patch.focus !== undefined ? { focus: patch.focus.trim() } : {}),
+      });
+    }
     setSkillRows((current) =>
       current.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)),
     );
@@ -203,10 +304,14 @@ export function OnboardingWizard({
         setError("Add your name to continue.");
         return;
       }
-      if (!desiredOutcome.trim()) {
+      if (!onImport && !desiredOutcome.trim()) {
         setError("Add what you want to learn to continue.");
         return;
       }
+    }
+    if (currentStep === "goal" && !desiredOutcome.trim()) {
+      setError("Add what you want to get better at to continue.");
+      return;
     }
     if (currentStep === "skills" && !skillRows.some((row) => row.name.trim())) {
       setError("Name at least one skill to continue.");
@@ -219,17 +324,21 @@ export function OnboardingWizard({
     if (currentStep === "extras") {
       setBrief(briefDraft(profile));
     }
-    setStep((current) => Math.min(current + 1, STEPS.length - 1));
+    setStep((current) => Math.min(current + 1, steps.length - 1));
   }
 
   function saveReview() {
     setError("");
-    if (!brief.trim()) {
-      setError("The plan brief cannot be empty.");
+    if (!skipName && !displayName.trim()) {
+      setError("Add your name to continue.");
       return;
     }
-    if (!displayName.trim()) {
-      setError("A display name is required.");
+    if (!desiredOutcome.trim()) {
+      setError("Add what you want to learn to continue.");
+      return;
+    }
+    if (!brief.trim()) {
+      setError("The plan brief cannot be empty.");
       return;
     }
     const savedSkills: SavedSkillInput[] = skillRows
@@ -253,8 +362,8 @@ export function OnboardingWizard({
     );
   }
 
-  const skippable = STEPS[step]?.optional ?? false;
-  const progress = ((step + 1) / STEPS.length) * 100;
+  const skippable = steps[step]?.optional ?? false;
+  const progress = ((step + 1) / steps.length) * 100;
 
   return (
     <div className="flex min-h-dvh flex-col bg-transparent">
@@ -275,7 +384,7 @@ export function OnboardingWizard({
             className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#ededee]"
             role="progressbar"
             aria-valuemin={1}
-            aria-valuemax={STEPS.length}
+            aria-valuemax={steps.length}
             aria-valuenow={step + 1}
             aria-label="Setup progress"
           >
@@ -290,7 +399,7 @@ export function OnboardingWizard({
           )}
         </div>
         <p className="pb-2 pt-1 text-center text-[13px] font-semibold text-muted">
-          Step {step + 1} of {STEPS.length}
+          Step {step + 1} of {steps.length}
         </p>
       </header>
 
@@ -299,11 +408,11 @@ export function OnboardingWizard({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-display text-[24px] leading-tight font-bold text-heading">
-                {STEPS[step].question}
+                {steps[step].question}
               </h2>
               {skippable && <span className="chip">Optional</span>}
             </div>
-            <p className="mt-1 text-[15px] text-muted">{STEPS[step].helper}</p>
+            <p className="mt-1 text-[15px] text-muted">{steps[step].helper}</p>
           </div>
         </div>
 
@@ -311,7 +420,19 @@ export function OnboardingWizard({
           {currentStep === "basics" && (
             <BasicsStep
               displayName={displayName}
-              skipName={skipName}
+              showName={!skipName}
+              nameOptional={!onImport}
+              desiredOutcome={desiredOutcome}
+              showGoal={!onImport}
+              onDisplayName={setDisplayName}
+              onDesiredOutcome={setDesiredOutcome}
+            />
+          )}
+
+          {currentStep === "goal" && (
+            <BasicsStep
+              displayName={displayName}
+              showName={false}
               desiredOutcome={desiredOutcome}
               onDisplayName={setDisplayName}
               onDesiredOutcome={setDesiredOutcome}
@@ -321,6 +442,8 @@ export function OnboardingWizard({
           {currentStep === "skills" && (
             <SkillsStep
               rows={skillRows}
+              savedSkills={savedSkills}
+              onAddSaved={addSavedSkill}
               onUpdate={updateSkillRow}
               onRemove={removeSkillRow}
               inputRef={(index, element) => {
@@ -376,8 +499,20 @@ export function OnboardingWizard({
             </button>
           )}
           <button onClick={next} className="push-btn w-full">
-            {currentStep === "review" ? "Finish setup" : "Continue"}
+            {currentStep === "review"
+              ? finishLabel
+              : currentStep === "choice"
+                ? "Create a plan"
+                : "Continue"}
           </button>
+          {currentStep === "choice" && onImport && (
+            <button
+              onClick={() => onImport(displayName.trim())}
+              className="push-btn push-btn-white w-full"
+            >
+              Import an existing plan
+            </button>
+          )}
         </div>
       </footer>
     </div>

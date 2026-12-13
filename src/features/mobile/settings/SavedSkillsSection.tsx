@@ -16,7 +16,7 @@ export function SavedSkillsSection({
     <section className="card">
       <h2 className="font-display text-[20px] font-bold text-heading">Saved skills</h2>
       <p className="mt-1 text-[15px] text-muted">
-        Snapshots you can reuse in a new plan. Editing one does not change an existing plan.
+        Reusable skills for new plans. Editing here does not change an existing plan.
       </p>
 
       {skills.length === 0 ? (

@@ -1,4 +1,4 @@
-import type { LearnerProfile, PreferredFormat } from "../../../domain/schemas";
+import type { LearnerProfile, PreferredFormat, SavedSkill } from "../../../domain/schemas";
 import { preferredFormatSchema } from "../../../domain/schemas";
 import { Check, X } from "../../shared/Icon";
 import { AutoTextarea } from "../../shared/AutoTextarea";
@@ -13,7 +13,13 @@ export const FORMAT_LABEL: Record<PreferredFormat, string> = {
   practice: "Practice",
 };
 
-export type SkillRow = { name: string; level: string; focus: string; save?: boolean };
+export type SkillRow = {
+  name: string;
+  level: string;
+  focus: string;
+  save?: boolean;
+  savedSkillId?: string;
+};
 
 export function skillLabel(skill: { name: string; level: string; focus: string }): string {
   const base = `${skill.name} (${skill.level || "unspecified level"})`;
@@ -22,22 +28,26 @@ export function skillLabel(skill: { name: string; level: string; focus: string }
 
 export function BasicsStep({
   displayName,
-  skipName,
+  showName = true,
+  nameOptional = true,
   desiredOutcome,
+  showGoal = true,
   onDisplayName,
   onDesiredOutcome,
 }: {
   displayName: string;
-  skipName: boolean;
+  showName?: boolean;
+  nameOptional?: boolean;
   desiredOutcome: string;
+  showGoal?: boolean;
   onDisplayName: (value: string) => void;
   onDesiredOutcome: (value: string) => void;
 }) {
   return (
     <>
-      {!skipName && (
+      {showName && (
         <label className="block text-[16px] font-semibold text-heading">
-          Your name
+          Your name{nameOptional ? " (optional)" : ""}
           <input
             value={displayName}
             onChange={(event) => onDisplayName(event.target.value)}
@@ -46,35 +56,78 @@ export function BasicsStep({
             placeholder="Alex"
             className="field mt-1"
           />
+          {nameOptional && (
+            <span className="mt-1 block text-[14px] font-normal text-muted">
+              You can set this later in Settings.
+            </span>
+          )}
         </label>
       )}
-      <label className="block text-[16px] font-semibold text-heading">
-        What do you want to learn?
-        <AutoTextarea
-          value={desiredOutcome}
-          onChange={(event) => onDesiredOutcome(event.target.value)}
-          rows={2}
-          placeholder="Speak Spanish in everyday conversations."
-          className="field mt-1 text-[16px]"
-        />
-      </label>
+      {showGoal && (
+        <label className="block text-[16px] font-semibold text-heading">
+          What do you want to learn?
+          <AutoTextarea
+            value={desiredOutcome}
+            onChange={(event) => onDesiredOutcome(event.target.value)}
+            rows={2}
+            placeholder="Speak Spanish in everyday conversations."
+            className="field mt-1 text-[16px]"
+          />
+        </label>
+      )}
     </>
   );
 }
 
 export function SkillsStep({
   rows,
+  savedSkills = [],
+  onAddSaved,
   onUpdate,
   onRemove,
   inputRef,
 }: {
   rows: SkillRow[];
+  savedSkills?: SavedSkill[];
+  onAddSaved?: (skill: SavedSkill) => void;
   onUpdate: (index: number, patch: Partial<SkillRow>) => void;
   onRemove: (index: number) => void;
   inputRef: (index: number, element: HTMLInputElement | null) => void;
 }) {
+  const available = savedSkills.filter(
+    (saved) =>
+      !rows.some(
+        (row) => row.name.trim().toLowerCase() === saved.name.trim().toLowerCase(),
+      ),
+  );
+  const added = savedSkills.filter((saved) => !available.some((item) => item.id === saved.id));
   return (
     <>
+      {(available.length > 0 || added.length > 0) && (
+        <div className="card">
+          <h3 className="text-[16px] font-semibold text-heading">Saved skills</h3>
+          <p className="mt-1 text-[14px] text-muted">
+            Add one to this plan. Edits here also update your saved skill.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {available.map((saved) => (
+              <button
+                key={saved.id}
+                type="button"
+                onClick={() => onAddSaved?.(saved)}
+                className="push-btn push-btn-white push-btn-sm"
+              >
+                + {saved.name}
+              </button>
+            ))}
+            {added.map((saved) => (
+              <span key={saved.id} className="chip">
+                {saved.name} added
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       {rows.map((row, index) => (
         <div key={index} className="card">
           <label className="block text-[16px] font-semibold text-heading">

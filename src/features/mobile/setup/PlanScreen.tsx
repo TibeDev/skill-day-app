@@ -2,26 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type {
   LearnerProfile,
   LearningPlan,
-  PlanDraft,
   SavedSkill,
 } from "../../../domain/schemas";
-import { assembleLearningPlan } from "../../../domain/plan";
-import {
-  appendLessonChunk,
-  applyOutlineToDraft,
-  chunkCount,
-  chunkEntries,
-  createPlanDraft,
-  isDraftComplete,
-  planFromDraft,
-} from "../../../domain/draft";
-import { parseLessonChunk, parseManualPlan, parsePlanOutline } from "../../../ai";
-import {
-  buildChunkPrompt,
-  buildOutlinePrompt,
-  buildShortPlanPrompt,
-  type PlanSkill,
-} from "../../../ai/prompts";
+import { assembleLearningPlan, planSkills } from "../../../domain/plan";
+import { parseManualPlan } from "../../../ai";
+import { buildShortPlanPrompt, type PlanSkill } from "../../../ai/prompts";
 import { platform } from "../../../platform";
 import { ArrowLeft, X } from "../../shared/Icon";
 import { AutoTextarea } from "../../shared/AutoTextarea";
@@ -41,10 +26,10 @@ export function PlanScreen({
   fresh = false,
   backLabel = "Back",
   savedSkills,
-  draft,
+  allowSavedSkills = true,
   onPlan,
   onProfile,
-  onDraft,
+  onSavedSkillUpdate,
   onBack,
 }: {
   profile: LearnerProfile;
@@ -52,39 +37,51 @@ export function PlanScreen({
   fresh?: boolean;
   backLabel?: string;
   savedSkills: SavedSkill[];
-  draft: PlanDraft | null;
+  allowSavedSkills?: boolean;
   onPlan: (plan: LearningPlan) => void;
   onProfile?: (profile: LearnerProfile) => void;
-  onDraft: (draft: PlanDraft | null) => void;
+  onSavedSkillUpdate?: (
+    id: string,
+    patch: Partial<Pick<SavedSkill, "name" | "level" | "focus">>,
+  ) => void;
   onBack?: () => void;
 }) {
-  const initialSkills: PlanSkill[] = profile.skillLevels.length
-    ? profile.skillLevels.map((skill) => ({
-        name: skill.name,
-        level: skill.level,
-        focus: skill.focus,
-      }))
-    : profile.targetSkills.map((name) => ({ name, level: "", focus: "" }));
+  type SetupSkill = PlanSkill & { savedSkillId?: string };
+  const withSaved = (skill: SetupSkill): SetupSkill => {
+    const saved = savedSkills.find((item) => sameSkill(item.name, skill.name));
+    return saved
+      ? {
+          name: skill.name,
+          level: saved.level,
+          focus: saved.focus,
+          savedSkillId: saved.id,
+        }
+      : skill;
+  };
+  const profileSkills: SetupSkill[] = profile.skillLevels.length
+    ? profile.skillLevels.map((skill) =>
+        withSaved({ name: skill.name, level: skill.level, focus: skill.focus }),
+      )
+    : profile.targetSkills.map((name) => withSaved({ name, level: "", focus: "" }));
+  const planSeedSkills: SetupSkill[] =
+    plan && !fresh
+      ? planSkills(plan).map((name) => {
+          const match = profile.skillLevels.find((skill) => sameSkill(skill.name, name));
+          return { name, level: match?.level ?? "", focus: match?.focus ?? "" };
+        })
+      : profileSkills;
+  const initialSkills: SetupSkill[] = planSeedSkills;
 
-  const [lessons, setLessons] = useState(
-    draft?.requestedLessons ?? (fresh ? 7 : (plan?.lessons.length ?? 7)),
-  );
+  const [lessons, setLessons] = useState(fresh ? 7 : (plan?.lessons.length ?? 7));
   const [optionsPerLesson, setOptionsPerLesson] = useState(
-    draft?.optionsPerLesson ?? (fresh ? 1 : (plan?.lessons[0]?.tasks.length ?? 1)),
+    fresh ? 1 : (plan?.lessons[0]?.tasks.length ?? 1),
   );
-  const [minutesMin, setMinutesMin] = useState(
-    draft?.lessonMinutesMin ?? profile.lessonMinutesMin,
-  );
-  const [minutesMax, setMinutesMax] = useState(
-    draft?.lessonMinutesMax ?? profile.lessonMinutesMax,
-  );
-  const [skillOrder, setSkillOrder] = useState<"focus" | "mix">(
-    draft?.skillOrder ?? "focus",
-  );
-  const [skills, setSkills] = useState<PlanSkill[]>(initialSkills);
+  const [minutesMin, setMinutesMin] = useState(profile.lessonMinutesMin);
+  const [minutesMax, setMinutesMax] = useState(profile.lessonMinutesMax);
+  const [skillOrder, setSkillOrder] = useState<"focus" | "mix">("focus");
+  const [skills, setSkills] = useState<SetupSkill[]>(initialSkills);
   const [newSkill, setNewSkill] = useState({ name: "", level: "", focus: "" });
   const [prompt, setPrompt] = useState("");
-  const [promptKind, setPromptKind] = useState<"plan" | "outline" | "chunk" | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -137,10 +134,25 @@ export function PlanScreen({
     return true;
   }
 
-  function addSkill(skill: PlanSkill) {
+  function addSkill(skill: SetupSkill) {
     if (!skill.name.trim()) return;
     if (skills.some((item) => sameSkill(item.name, skill.name))) return;
     setSkills((current) => [...current, skill]);
+  }
+
+  function updateSkill(index: number, patch: Partial<SetupSkill>) {
+    const row = skills[index];
+    if (row?.savedSkillId && onSavedSkillUpdate) {
+      const nextName = (patch.name ?? row.name).trim();
+      onSavedSkillUpdate(row.savedSkillId, {
+        ...(nextName ? { name: nextName } : {}),
+        ...(patch.level !== undefined ? { level: patch.level } : {}),
+        ...(patch.focus !== undefined ? { focus: patch.focus.trim() } : {}),
+      });
+    }
+    setSkills((current) =>
+      current.map((skill, rowIndex) => (rowIndex === index ? { ...skill, ...patch } : skill)),
+    );
   }
 
   function moveSkill(index: number, delta: number) {
@@ -179,26 +191,7 @@ export function PlanScreen({
     }
   }
 
-  function startOutline() {
-    if (!validateSetup()) return;
-    saveRange();
-    setError("");
-    setPrompt(
-      promptText(
-        buildOutlinePrompt({
-          profile: activeProfile(),
-          lessons,
-          skillOrder,
-          skills,
-          lessonMinutesMin: minutesMin,
-          lessonMinutesMax: minutesMax,
-        }),
-      ),
-    );
-    setPromptKind("outline");
-  }
-
-  function startShortPlan() {
+  function startPlan() {
     if (!validateSetup()) return;
     saveRange();
     setError("");
@@ -213,133 +206,34 @@ export function PlanScreen({
         }),
       ),
     );
-    setPromptKind("plan");
-  }
-
-  function startChunk(currentDraft: PlanDraft) {
-    const entries = chunkEntries(currentDraft.lessonPlan, currentDraft.nextChunk);
-    setError("");
-    setPrompt(
-      promptText(
-        buildChunkPrompt({
-          profile: activeProfile(),
-          outline: currentDraft.outline ?? {
-            title: currentDraft.title,
-            skills: [],
-            totalLessons: currentDraft.lessonPlan.length,
-            warnings: [],
-          },
-          entries,
-          optionsPerLesson: currentDraft.optionsPerLesson,
-          lessonMinutesMin: currentDraft.lessonMinutesMin,
-          lessonMinutesMax: currentDraft.lessonMinutesMax,
-          chunkIndex: currentDraft.nextChunk,
-          totalChunks: chunkCount(currentDraft),
-          previousLessons: currentDraft.chunks
-            .flat()
-            .map((lesson) => ({
-              index: lesson.index,
-              skill: lesson.skill,
-              topic: lesson.topic,
-            })),
-        }),
-      ),
-    );
-    setPromptKind("chunk");
   }
 
   async function useReply() {
     setError("");
     setBusy(true);
     try {
-      if (promptKind === "outline") {
-        const reply = await readClipboard(
-          "Could not read the clipboard. Copy the AI outline reply, then try again.",
-          "The clipboard is empty. Copy the AI outline reply first.",
-        );
-        if (!reply) return;
-        const outline = parsePlanOutline(reply);
-        const allowed = new Set(skills.map((skill) => skill.name.trim().toLowerCase()));
-        const unknown = outline.skills.find(
-          (skill) => !allowed.has(skill.name.trim().toLowerCase()),
-        );
-        if (unknown) {
-          throw new Error(`The outline uses a skill outside the plan: ${unknown.name}.`);
-        }
-        const orderedOutline = {
-          ...outline,
-          skills: [...outline.skills].sort(
-            (left, right) =>
-              skills.findIndex((skill) => sameSkill(skill.name, left.name)) -
-              skills.findIndex((skill) => sameSkill(skill.name, right.name)),
-          ),
-        };
-        onDraft(
-          createPlanDraft({
-            profileId: profile.id,
-            sourceProfileUpdatedAt: profile.updatedAt ?? profile.createdAt,
-            requestedLessons: lessons,
-            optionsPerLesson,
-            lessonMinutesMin: minutesMin,
-            lessonMinutesMax: minutesMax,
-            skillOrder,
-            outline: orderedOutline,
-          }),
-        );
-        setPrompt("");
-        setPromptKind(null);
-        return;
-      }
-
-      if (promptKind === "plan") {
-        const reply = await readClipboard(
-          "Could not read the clipboard. Copy the AI reply, then try again.",
-          "The clipboard is empty. Copy the AI reply first.",
-        );
-        if (!reply) return;
-        const active = activeProfile();
-        const parsed = parseManualPlan(reply, {
-          optionsPerLesson,
-          expectedLessons: lessons,
-          lessonMinutesMin: minutesMin,
-          lessonMinutesMax: minutesMax,
-          allowedSkills: skills.map((skill) => skill.name),
-        });
-        const nextPlan = assembleLearningPlan({
-          title: parsed.title,
-          profileId: profile.id,
-          sourceProfileUpdatedAt: active.updatedAt ?? active.createdAt,
-          generatedBy: "manual",
-          lessons: parsed.lessons,
-          expectedLessons: lessons,
-        });
-        onDraft(null);
-        onPlan(nextPlan);
-        return;
-      }
-
-      if (promptKind === "chunk" && draft) {
-        const reply = await readClipboard(
-          "Could not read the clipboard. Copy the lesson reply, then try again.",
-          "The clipboard is empty. Copy the lesson reply first.",
-        );
-        if (!reply) return;
-        const parsed = parseLessonChunk(reply, {
-          expected: chunkEntries(draft.lessonPlan, draft.nextChunk),
-          optionsPerLesson: draft.optionsPerLesson,
-          lessonMinutesMin: draft.lessonMinutesMin,
-          lessonMinutesMax: draft.lessonMinutesMax,
-          title: draft.title,
-        });
-        const next = appendLessonChunk(draft, parsed.lessons);
-        onDraft(next);
-        setPrompt("");
-        setPromptKind(null);
-        if (isDraftComplete(next)) {
-          onDraft(null);
-          onPlan(planFromDraft(next));
-        }
-      }
+      const reply = await readClipboard(
+        "Could not read the clipboard. Copy the AI reply, then try again.",
+        "The clipboard is empty. Copy the AI reply first.",
+      );
+      if (!reply) return;
+      const active = activeProfile();
+      const parsed = parseManualPlan(reply, {
+        optionsPerLesson,
+        expectedLessons: lessons,
+        lessonMinutesMin: minutesMin,
+        lessonMinutesMax: minutesMax,
+        allowedSkills: skills.map((skill) => skill.name),
+      });
+      const nextPlan = assembleLearningPlan({
+        title: parsed.title,
+        profileId: profile.id,
+        sourceProfileUpdatedAt: active.updatedAt ?? active.createdAt,
+        generatedBy: "manual",
+        lessons: parsed.lessons,
+        expectedLessons: lessons,
+      });
+      onPlan(nextPlan);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -347,84 +241,14 @@ export function PlanScreen({
     }
   }
 
-  function updateOutlineCount(name: string, value: number) {
-    if (!draft?.outline || draft.nextChunk > 0) return;
-    const nextValue = Math.min(31, Math.max(1, Math.round(value)));
-    const skills = draft.outline.skills.map((skill) =>
-      skill.name === name ? { ...skill, lessons: nextValue } : skill,
-    );
-    const totalLessons = skills.reduce((total, skill) => total + skill.lessons, 0);
-    if (totalLessons > 31) {
-      setError("The outline cannot exceed 31 lessons.");
-      return;
-    }
-    setError("");
-    onDraft(
-      applyOutlineToDraft(draft, {
-        ...draft.outline,
-        skills,
-        totalLessons,
-      }),
-    );
-  }
-
-  function removeOutlineSkill(name: string) {
-    if (!draft?.outline || draft.outline.skills.length <= 1 || draft.nextChunk > 0) return;
-    const skills = draft.outline.skills.filter((skill) => skill.name !== name);
-    const totalLessons = skills.reduce((total, skill) => total + skill.lessons, 0);
-    onDraft(
-      applyOutlineToDraft(draft, {
-        ...draft.outline,
-        skills,
-        totalLessons,
-      }),
-    );
-  }
-
-  function startOver() {
-    setError("");
-    setPrompt("");
-    setPromptKind(null);
-    onDraft(null);
-  }
-
-  const setup = !draft;
-  const currentChunk = draft ? chunkEntries(draft.lessonPlan, draft.nextChunk) : [];
-  const totalChunks = draft ? chunkCount(draft) : 0;
-  const chunkTooShort =
-    draft?.outline ? draft.outline.totalLessons < draft.requestedLessons : false;
-
-  const primaryLabel = prompt
-    ? promptKind === "outline"
-      ? "Use the outline reply"
-      : promptKind === "chunk"
-        ? "Use the lesson reply"
-        : "Use the AI reply"
-    : draft
-      ? isDraftComplete(draft)
-        ? "Finish plan"
-        : `Generate lessons ${(currentChunk[0]?.index ?? 0) + 1}-${(currentChunk[currentChunk.length - 1]?.index ?? 0) + 1} prompt`
-      : lessons <= 7
-        ? "Create my plan"
-        : "Create outline prompt";
+  const primaryLabel = prompt ? "Use the AI reply" : "Create my plan";
 
   function primaryAction() {
     if (prompt) {
       void useReply();
       return;
     }
-    if (draft) {
-      if (isDraftComplete(draft)) {
-        const complete = planFromDraft(draft);
-        onDraft(null);
-        onPlan(complete);
-        return;
-      }
-      startChunk(draft);
-      return;
-    }
-    if (lessons <= 7) startShortPlan();
-    else startOutline();
+    startPlan();
   }
 
   return (
@@ -436,7 +260,7 @@ export function PlanScreen({
         </button>
       )}
 
-      {plan && !fresh && !draft && (
+      {plan && !fresh && (
         <section>
           <p className="text-[13px] font-semibold text-muted">Current plan</p>
           <h2 className="mt-0.5 font-display text-[22px] leading-tight font-bold text-heading">
@@ -448,83 +272,39 @@ export function PlanScreen({
         </section>
       )}
 
-      {setup ? (
-        <>
-          <PlanSetup
-            lessons={lessons}
-            optionsPerLesson={optionsPerLesson}
-            minutesMin={minutesMin}
-            minutesMax={minutesMax}
-            skillOrder={skillOrder}
-            onLessons={setLessons}
-            onOptionsPerLesson={setOptionsPerLesson}
-            onRange={({ min, max }) => {
-              setMinutesMin(min);
-              setMinutesMax(max);
-            }}
-            onSkillOrder={setSkillOrder}
-          />
+      <PlanSetup
+        lessons={lessons}
+        optionsPerLesson={optionsPerLesson}
+        minutesMin={minutesMin}
+        minutesMax={minutesMax}
+        skillOrder={skillOrder}
+        onLessons={setLessons}
+        onOptionsPerLesson={setOptionsPerLesson}
+        onRange={({ min, max }) => {
+          setMinutesMin(min);
+          setMinutesMax(max);
+        }}
+        onSkillOrder={setSkillOrder}
+      />
 
-          <SkillsSetup
-            skills={skills}
-            savedSkills={savedSkills}
-            newSkill={newSkill}
-            onNewSkill={setNewSkill}
-            onAdd={addSkill}
-            onRemove={(index) =>
-              setSkills((current) => current.filter((_, rowIndex) => rowIndex !== index))
-            }
-            onMove={moveSkill}
-          />
-        </>
-      ) : (
-        <>
-          <section className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[13px] font-semibold text-muted">Plan draft</p>
-              <h2 className="mt-0.5 font-display text-[22px] leading-tight font-bold text-heading">
-                {draft.title}
-              </h2>
-              <p className="mt-0.5 text-[15px] text-muted">
-                {draft.lessonPlan.length} lessons · {totalChunks} chunks · next chunk{" "}
-                {Math.min(draft.nextChunk + 1, totalChunks)}
-              </p>
-            </div>
-            <button onClick={startOver} className="text-btn text-pink-deep">
-              <X size={16} />
-              Start over
-            </button>
-          </section>
-
-          {draft.outline && draft.nextChunk === 0 && (
-            <OutlineReview
-              draft={draft}
-              tooShort={chunkTooShort}
-              onCount={updateOutlineCount}
-              onRemoveSkill={removeOutlineSkill}
-              onRegenerate={startOutline}
-            />
-          )}
-
-          {draft.nextChunk > 0 && (
-            <section className="card">
-              <h2 className="font-display text-[20px] font-bold text-heading">Chunk progress</h2>
-              <p className="mt-1 text-[15px] text-muted">
-                {draft.nextChunk} of {totalChunks} chunks saved. The draft resumes here if you close the app.
-              </p>
-            </section>
-          )}
-        </>
-      )}
+      <SkillsSetup
+        skills={skills}
+        savedSkills={savedSkills}
+        allowSavedSkills={allowSavedSkills}
+        newSkill={newSkill}
+        onNewSkill={setNewSkill}
+        onAdd={addSkill}
+        onUpdate={updateSkill}
+        onRemove={(index) =>
+          setSkills((current) => current.filter((_, rowIndex) => rowIndex !== index))
+        }
+        onMove={moveSkill}
+      />
 
       {prompt && (
         <section className="card" ref={promptRef}>
           <h3 className="font-display text-[20px] font-bold text-heading">
-            {promptKind === "outline"
-              ? "Make the outline"
-              : promptKind === "chunk"
-                ? `Write lessons ${(currentChunk[0]?.index ?? 0) + 1}-${(currentChunk[currentChunk.length - 1]?.index ?? 0) + 1}`
-                : "Make your plan"}
+            Make your plan
           </h3>
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-[15px] text-muted">
             <li>Copy the prompt below.</li>
@@ -655,26 +435,38 @@ function PlanSetup({
   );
 }
 
+type SetupSkillView = PlanSkill & { savedSkillId?: string };
+
 function SkillsSetup({
   skills,
   savedSkills,
+  allowSavedSkills,
   newSkill,
   onNewSkill,
   onAdd,
+  onUpdate,
   onRemove,
   onMove,
 }: {
-  skills: PlanSkill[];
+  skills: SetupSkillView[];
   savedSkills: SavedSkill[];
+  allowSavedSkills: boolean;
   newSkill: { name: string; level: string; focus: string };
   onNewSkill: (value: { name: string; level: string; focus: string }) => void;
-  onAdd: (skill: PlanSkill) => void;
+  onAdd: (skill: SetupSkillView) => void;
+  onUpdate: (index: number, patch: Partial<SetupSkillView>) => void;
   onRemove: (index: number) => void;
   onMove: (index: number, delta: number) => void;
 }) {
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const availableSaved = savedSkills.filter(
     (saved) => !skills.some((skill) => sameSkill(skill.name, saved.name)),
   );
+
+  function remove(index: number) {
+    if (editingIndex === index) setEditingIndex(null);
+    onRemove(index);
+  }
 
   return (
     <section className="card">
@@ -685,47 +477,84 @@ function SkillsSetup({
 
       <div className="mt-3 flex flex-col border-t border-hairline">
         {skills.map((skill, index) => (
-          <div
-            key={`${skill.name}-${index}`}
-            className="flex items-center gap-2 border-b border-hairline py-2"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="text-[15px] font-semibold text-heading">{skill.name}</p>
-              <p className="text-[13px] text-ink-soft">
-                {skill.level || "No level"} · {skill.focus || "No focus"}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onMove(index, -1)}
-              disabled={index === 0}
-              className="push-btn push-btn-white push-btn-sm"
-              aria-label={`Move ${skill.name} up`}
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              onClick={() => onMove(index, 1)}
-              disabled={index === skills.length - 1}
-              className="push-btn push-btn-white push-btn-sm"
-              aria-label={`Move ${skill.name} down`}
-            >
-              ↓
-            </button>
-            <button
-              type="button"
-              onClick={() => onRemove(index)}
-              className="text-btn text-pink-deep"
-              aria-label={`Remove ${skill.name}`}
-            >
-              <X size={16} />
-            </button>
+          <div key={index} className="border-b border-hairline py-2">
+            {editingIndex === index ? (
+              <div className="flex flex-col gap-2">
+                <input
+                  value={skill.name}
+                  onChange={(event) => onUpdate(index, { name: event.target.value })}
+                  placeholder="Skill name"
+                  className="field"
+                  aria-label={`Skill ${index + 1} name`}
+                />
+                <input
+                  value={skill.level}
+                  onChange={(event) => onUpdate(index, { level: event.target.value })}
+                  placeholder="Level"
+                  className="field"
+                  aria-label={`${skill.name || `Skill ${index + 1}`} level`}
+                />
+                <input
+                  value={skill.focus}
+                  onChange={(event) => onUpdate(index, { focus: event.target.value })}
+                  placeholder="Focus"
+                  className="field"
+                  aria-label={`${skill.name || `Skill ${index + 1}`} focus`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setEditingIndex(null)}
+                  className="push-btn push-btn-white push-btn-sm"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 text-[15px] font-semibold text-heading">
+                  {skill.name}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onMove(index, -1)}
+                  disabled={index === 0}
+                  className="push-btn push-btn-white push-btn-sm"
+                  aria-label={`Move ${skill.name} up`}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onMove(index, 1)}
+                  disabled={index === skills.length - 1}
+                  className="push-btn push-btn-white push-btn-sm"
+                  aria-label={`Move ${skill.name} down`}
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingIndex(index)}
+                  className="text-btn"
+                  aria-expanded={editingIndex === index}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => remove(index)}
+                  className="text-btn text-pink-deep"
+                  aria-label={`Remove ${skill.name}`}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
           </div>
         ))}
       </div>
 
-      {availableSaved.length > 0 && (
+      {allowSavedSkills && availableSaved.length > 0 && (
         <div className="mt-4">
           <h3 className="text-[15px] font-semibold text-heading">Add from saved skills</h3>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -734,7 +563,12 @@ function SkillsSetup({
                 key={saved.id}
                 type="button"
                 onClick={() =>
-                  onAdd({ name: saved.name, level: saved.level, focus: saved.focus })
+                  onAdd({
+                    name: saved.name,
+                    level: saved.level,
+                    focus: saved.focus,
+                    savedSkillId: saved.id,
+                  })
                 }
                 className="push-btn push-btn-white push-btn-sm"
               >
@@ -743,6 +577,10 @@ function SkillsSetup({
             ))}
           </div>
         </div>
+      )}
+
+      {allowSavedSkills && savedSkills.length > 0 && availableSaved.length === 0 && (
+        <p className="mt-4 text-[14px] text-muted">All saved skills are already in this plan.</p>
       )}
 
       <div className="mt-4">
@@ -778,97 +616,6 @@ function SkillsSetup({
           </button>
         </div>
       </div>
-    </section>
-  );
-}
-
-function OutlineReview({
-  draft,
-  tooShort,
-  onCount,
-  onRemoveSkill,
-  onRegenerate,
-}: {
-  draft: PlanDraft;
-  tooShort: boolean;
-  onCount: (name: string, value: number) => void;
-  onRemoveSkill: (name: string) => void;
-  onRegenerate: () => void;
-}) {
-  const outline = draft.outline;
-  if (!outline) return null;
-  const milestones = draft.lessonPlan.filter((entry) => entry.kind === "milestone").length;
-
-  return (
-    <section className="card">
-      <h2 className="font-display text-[20px] font-bold text-heading">Interview and outline</h2>
-      <p className="mt-1 text-[15px] text-muted">
-        {outline.totalLessons} lessons · {outline.skills.length} skills · {milestones} milestone projects
-      </p>
-
-      <div className="mt-3 flex flex-col border-t border-hairline">
-        {outline.skills.map((skill) => (
-          <div key={skill.name} className="border-b border-hairline py-2">
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] font-semibold text-heading">{skill.name}</p>
-                <p className="text-[13px] text-ink-soft">{skill.projectArc || "Project arc"}</p>
-              </div>
-              <label className="flex shrink-0 items-center gap-2 text-[14px] font-semibold text-muted">
-                Lessons
-                <input
-                  type="number"
-                  min={1}
-                  max={31}
-                  inputMode="numeric"
-                  value={skill.lessons}
-                  onChange={(event) => onCount(skill.name, Number(event.target.value))}
-                  className="field w-20 text-center"
-                />
-              </label>
-              {outline.skills.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => onRemoveSkill(skill.name)}
-                  className="text-btn text-pink-deep"
-                  aria-label={`Drop ${skill.name}`}
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-            {skill.goals.length > 0 && (
-              <ul className="mt-1 list-disc pl-5 text-[14px] text-muted">
-                {skill.goals.map((goal) => (
-                  <li key={goal}>{goal}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {outline.warnings.length > 0 && (
-        <ul className="mt-3 list-disc space-y-1 pl-5 text-[14px] text-pink-deep">
-          {outline.warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
-      )}
-
-      {tooShort && (
-        <div className="mt-3 rounded-xl bg-pink-tint p-3">
-          <p className="text-[15px] font-semibold text-pink-deep">
-            The outline is shorter than the {draft.requestedLessons} lessons you asked for.
-          </p>
-          <p className="mt-1 text-[14px] text-pink-deep">
-            Raise the lesson counts above, keep the shorter plan, or regenerate the outline.
-          </p>
-          <button onClick={onRegenerate} className="push-btn push-btn-white mt-2 w-full">
-            Regenerate outline
-          </button>
-        </div>
-      )}
     </section>
   );
 }

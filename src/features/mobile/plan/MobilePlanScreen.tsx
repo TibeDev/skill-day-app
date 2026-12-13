@@ -20,13 +20,13 @@ export function MobilePlanScreen({
   progress,
   onCreatePlan,
   onImportPlan,
-  onReplacePlan,
+  onEditPlan,
 }: {
   plan: LearningPlan;
   progress: Progress;
   onCreatePlan: () => void;
   onImportPlan: () => void;
-  onReplacePlan: () => void;
+  onEditPlan: () => void;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const current = currentLesson(plan, progress);
@@ -41,13 +41,13 @@ export function MobilePlanScreen({
     <div className="flex flex-col gap-4">
       <div className="grid gap-2 sm:grid-cols-3">
         <button onClick={onCreatePlan} className="push-btn w-full">
-          Create a plan
+          Create a new plan
         </button>
         <button onClick={onImportPlan} className="push-btn push-btn-white w-full">
           Import a plan
         </button>
-        <button onClick={onReplacePlan} className="push-btn push-btn-white w-full">
-          Replace current plan
+        <button onClick={onEditPlan} className="push-btn push-btn-white w-full">
+          Edit current plan
         </button>
       </div>
 

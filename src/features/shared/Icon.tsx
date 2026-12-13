@@ -49,6 +49,15 @@ export function ArrowLeft({ size = 24, ...props }: IconProps) {
   );
 }
 
+export function Sparkles({ size = 24, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M12 3l1.7 4.9L18.6 9.6l-4.9 1.7L12 16.2l-1.7-4.9L5.4 9.6l4.9-1.7L12 3z" />
+      <path d="M18.5 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2z" />
+    </svg>
+  );
+}
+
 export function Book({ size = 24, ...props }: IconProps) {
   return (
     <svg {...base(size)} {...props}>

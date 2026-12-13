@@ -1,17 +1,12 @@
 import { useEffect, useState } from "react";
-import type { LearnerProfile, SavedSkill } from "../../../domain/schemas";
-import { SavedSkillsSection } from "./SavedSkillsSection";
+import type { LearnerProfile } from "../../../domain/schemas";
 
 export function MobileSettingsScreen({
   profile,
-  skillLibrary,
-  onSkillLibrary,
   onProfileName,
   onResetProgress,
 }: {
   profile: LearnerProfile;
-  skillLibrary: SavedSkill[];
-  onSkillLibrary: (skills: SavedSkill[]) => void;
   onProfileName: (name: string) => void;
   onResetProgress?: () => void;
 }) {
@@ -54,8 +49,6 @@ export function MobileSettingsScreen({
           />
         </label>
       </section>
-
-      <SavedSkillsSection skills={skillLibrary} onChange={onSkillLibrary} />
 
       {onResetProgress && (
         <section className="card">

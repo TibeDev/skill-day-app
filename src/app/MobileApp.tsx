@@ -8,23 +8,25 @@ import {
   isPlanComplete,
 } from "../domain/plan";
 import type { SavedSkillInput } from "../domain/skills";
-import { upsertSavedSkills } from "../domain/skills";
+import { updateSavedSkill, upsertSavedSkills } from "../domain/skills";
 import { usePersistedAppState } from "./persistence";
 import { MobileTodayScreen } from "../features/mobile/today/MobileTodayScreen";
 import { MobilePlanScreen } from "../features/mobile/plan/MobilePlanScreen";
 import { MobileSettingsScreen } from "../features/mobile/settings/MobileSettingsScreen";
+import { SavedSkillsSection } from "../features/mobile/settings/SavedSkillsSection";
 import { OnboardingWizard } from "../features/mobile/setup/OnboardingWizard";
 import { PlanScreen } from "../features/mobile/setup/PlanScreen";
 import { PastePlanScreen } from "../features/mobile/setup/PastePlanScreen";
 import { ProgressScreen } from "../features/progress/ProgressScreen";
-import { Bolt, Book, Gear, Star } from "../features/shared/Icon";
+import { Bolt, Book, Gear, Sparkles, Star } from "../features/shared/Icon";
 
-type Tab = "today" | "plan" | "progress" | "settings";
+type Tab = "today" | "plan" | "skills" | "progress" | "settings";
 
 type View =
   | { kind: "today" }
   | { kind: "paste" }
-  | { kind: "builder"; fresh: boolean };
+  | { kind: "planSurvey"; blank?: boolean }
+  | { kind: "builder"; fresh: boolean; edit?: boolean };
 
 const CONFETTI = Array.from({ length: 16 }, (_, index) => ({
   left: `${(index * 6.25 + (index % 4) * 3) % 100}%`,
@@ -32,6 +34,28 @@ const CONFETTI = Array.from({ length: 16 }, (_, index) => ({
   duration: `${1.8 + (index % 5) * 0.22}s`,
   color: ["#00a6f4", "#f6339a", "#e12afb", "#030712", "#74d4ff"][index % 5],
 }));
+
+function createBlankProfile(): LearnerProfile {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    displayName: "",
+    lessonMinutesMin: 60,
+    lessonMinutesMax: 120,
+    targetSkills: [],
+    skillLevels: [],
+    desiredOutcome: "",
+    preferredFormats: [],
+    constraints: "",
+    motivation: "",
+    anythingElse: "",
+    surveyResponses: [],
+    agentBrief: "",
+    onboardingCompletedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
 
 export function MobileApp() {
   const {
@@ -41,16 +65,16 @@ export function MobileApp() {
     progress,
     skillLibrary,
     lessonChoices,
-    planDraft,
     setProfile,
     setPlan,
     setProgress,
     setSkillLibrary,
     setLessonChoices,
-    setPlanDraft,
   } = usePersistedAppState();
   const [tab, setTab] = useState<Tab>("today");
   const [view, setView] = useState<View>({ kind: "today" });
+  const [firstRunProfile] = useState<LearnerProfile>(createBlankProfile);
+  const [firstRunName, setFirstRunName] = useState("");
   const [actionError, setActionError] = useState("");
   const [celebration, setCelebration] = useState<{
     title: string;
@@ -96,7 +120,6 @@ export function MobileApp() {
 
   function applyPlan(nextPlan: LearningPlan) {
     setPlan(nextPlan);
-    setPlanDraft(null);
     setLessonChoices({});
     setView({ kind: "today" });
     setTab("today");
@@ -108,24 +131,52 @@ export function MobileApp() {
   ) {
     setProfile(nextProfile);
     setSkillLibrary((current) => upsertSavedSkills(current, savedSkills));
-    setView({ kind: "today" });
+    setView({ kind: "builder", fresh: true });
     setTab("today");
   }
 
+  function startFirstRunImport(displayName: string) {
+    setFirstRunName(displayName);
+    setView({ kind: "paste" });
+  }
+
+  function completeFirstRunImport(nextPlan: LearningPlan) {
+    const skills = Array.from(new Set(nextPlan.lessons.map((lesson) => lesson.skill)));
+    setProfile({
+      ...firstRunProfile,
+      displayName: firstRunName,
+      targetSkills: skills,
+      skillLevels: skills.map((name) => ({ name, level: "", focus: "" })),
+      desiredOutcome: nextPlan.title,
+      updatedAt: new Date().toISOString(),
+    });
+    applyPlan(nextPlan);
+  }
+
   function createPlan() {
-    setView({ kind: "builder", fresh: true });
+    setView({ kind: "planSurvey", blank: true });
   }
 
   function importPlan() {
     setView({ kind: "paste" });
   }
 
-  function replacePlan() {
+  function editPlan() {
+    setView({ kind: "builder", fresh: false, edit: true });
+  }
+
+  function completePlanSurvey(
+    nextProfile: LearnerProfile,
+    savedSkills: SavedSkillInput[],
+  ) {
+    setProfile(nextProfile);
+    setSkillLibrary((current) => upsertSavedSkills(current, savedSkills));
     setView({ kind: "builder", fresh: true });
   }
 
   function cancelBuilder() {
     setView({ kind: "today" });
+    setTab(view.kind === "builder" && view.edit ? "plan" : "today");
   }
 
   function resetProgress() {
@@ -142,10 +193,47 @@ export function MobileApp() {
   }
 
   if (!profile) {
+    if (view.kind === "paste") {
+      return (
+        <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col bg-white">
+          <main className="app-main flex-1">
+            <PastePlanScreen
+              profile={{ ...firstRunProfile, displayName: firstRunName }}
+              onPlan={completeFirstRunImport}
+              onCancel={() => setView({ kind: "today" })}
+            />
+          </main>
+        </div>
+      );
+    }
     return (
       <OnboardingWizard
-        initialProfile={null}
+        initialProfile={
+          firstRunName ? { ...firstRunProfile, displayName: firstRunName } : null
+        }
+        savedSkills={skillLibrary}
+        onSavedSkillUpdate={(id, patch) =>
+          setSkillLibrary((current) => updateSavedSkill(current, id, patch))
+        }
         onComplete={completeOnboarding}
+        onImport={startFirstRunImport}
+      />
+    );
+  }
+
+  if (view.kind === "planSurvey") {
+    return (
+      <OnboardingWizard
+        initialProfile={profile}
+        skipName
+        blank={view.blank}
+        finishLabel="Continue to plan setup"
+        savedSkills={skillLibrary}
+        onSavedSkillUpdate={(id, patch) =>
+          setSkillLibrary((current) => updateSavedSkill(current, id, patch))
+        }
+        onComplete={completePlanSurvey}
+        onCancel={() => setView({ kind: "today" })}
       />
     );
   }
@@ -155,6 +243,7 @@ export function MobileApp() {
   const tabs = [
     ["today", "Today", Star],
     ["plan", "Plan", Book],
+    ["skills", "Skills", Sparkles],
     ["progress", "Progress", Bolt],
     ["settings", "Settings", Gear],
   ] as const;
@@ -185,12 +274,14 @@ export function MobileApp() {
             profile={profile}
             plan={plan}
             fresh={view.fresh}
-            backLabel={view.fresh ? "Cancel" : "Back"}
+            backLabel={view.fresh || view.edit ? "Cancel" : "Back"}
             savedSkills={skillLibrary}
-            draft={planDraft}
+            allowSavedSkills={Boolean(plan) || skillLibrary.length > 0}
             onPlan={applyPlan}
             onProfile={setProfile}
-            onDraft={setPlanDraft}
+            onSavedSkillUpdate={(id, patch) =>
+              setSkillLibrary((current) => updateSavedSkill(current, id, patch))
+            }
             onBack={cancelBuilder}
           />
         ) : tab === "today" ? (
@@ -206,18 +297,13 @@ export function MobileApp() {
           />
         ) : tab === "plan" ? (
           <div className="flex flex-col gap-4">
-            {planDraft && (
-              <button onClick={createPlan} className="push-btn w-full">
-                Continue plan draft
-              </button>
-            )}
             {plan ? (
               <MobilePlanScreen
                 plan={plan}
                 progress={progress}
                 onCreatePlan={createPlan}
                 onImportPlan={importPlan}
-                onReplacePlan={replacePlan}
+                onEditPlan={editPlan}
               />
             ) : (
               <div className="flex flex-col gap-4">
@@ -236,13 +322,13 @@ export function MobileApp() {
               </div>
             )}
           </div>
+        ) : tab === "skills" ? (
+          <SavedSkillsSection skills={skillLibrary} onChange={updateSkillLibrary} />
         ) : tab === "progress" ? (
           <ProgressScreen progress={progress} />
         ) : (
           <MobileSettingsScreen
             profile={profile}
-            skillLibrary={skillLibrary}
-            onSkillLibrary={updateSkillLibrary}
             onProfileName={(name) =>
               setProfile({ ...profile, displayName: name, updatedAt: new Date().toISOString() })
             }
