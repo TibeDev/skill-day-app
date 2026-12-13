@@ -1,42 +1,40 @@
 import { learningPlanSchema } from "./schemas";
 import type {
-  DailyTask,
+  Lesson,
   LearningPlan,
-  PlanDay,
   PlannedTask,
   Progress,
 } from "./schemas";
-import { deadlineFor, localDateISO } from "./deadline";
 import { completeTask, type CompletionResult } from "./xp";
 
-const DAY_MS = 86_400_000;
-
-export function addDaysISO(dateISO: string, days: number): string {
-  const date = new Date(`${dateISO}T00:00:00Z`);
-  return new Date(date.getTime() + days * DAY_MS).toISOString().slice(0, 10);
-}
-
-export function planDates(startDate: string, days: number): string[] {
-  return Array.from({ length: days }, (_, index) => addDaysISO(startDate, index));
+export function milestoneForIndex(index: number): boolean {
+  return (index + 1) % 7 === 0;
 }
 
 export function validateLearningPlan(plan: LearningPlan): string[] {
   const issues: string[] = [];
-  if (plan.days.length < 1 || plan.days.length > 31) {
-    issues.push("Plan must contain 1 to 31 days.");
+  if (plan.lessons.length < 1 || plan.lessons.length > 31) {
+    issues.push("Plan must contain 1 to 31 lessons.");
   }
-  const expectedDates = planDates(plan.startDate, plan.days.length);
-  const seenIds = new Set<string>();
-  plan.days.forEach((day, index) => {
-    if (day.index !== index) issues.push(`Day ${index + 1} has the wrong index.`);
-    if (day.date !== expectedDates[index]) issues.push(`Day ${index + 1} has a non-consecutive date.`);
-    if (day.tasks.length < 1 || day.tasks.length > 5) {
-      issues.push(`Day ${index + 1} must have 1 to 5 options.`);
+  const seenTaskIds = new Set<string>();
+  const seenLessonIds = new Set<string>();
+  plan.lessons.forEach((lesson, index) => {
+    if (lesson.index !== index) issues.push(`Lesson ${index + 1} has the wrong index.`);
+    if (!lesson.skill.trim()) issues.push(`Lesson ${index + 1} has no skill.`);
+    if (!lesson.topic.trim()) issues.push(`Lesson ${index + 1} has no topic.`);
+    if (seenLessonIds.has(lesson.id)) issues.push(`Duplicate lesson id ${lesson.id}.`);
+    seenLessonIds.add(lesson.id);
+    if (lesson.tasks.length < 1 || lesson.tasks.length > 5) {
+      issues.push(`Lesson ${index + 1} must have 1 to 5 tasks.`);
     }
-    day.tasks.forEach((task) => {
-      if (task.date !== day.date) issues.push(`Day ${index + 1} option date does not match its day.`);
-      if (seenIds.has(task.id)) issues.push(`Duplicate task id ${task.id}.`);
-      seenIds.add(task.id);
+    if (lesson.kind === "milestone") {
+      if (lesson.tasks.length !== 1 || lesson.tasks[0].kind !== "project") {
+        issues.push(`Milestone lesson ${index + 1} must be one project task.`);
+      }
+    }
+    lesson.tasks.forEach((task) => {
+      if (seenTaskIds.has(task.id)) issues.push(`Duplicate task id ${task.id}.`);
+      seenTaskIds.add(task.id);
     });
   });
   if (plan.profileId.length === 0) issues.push("Plan has no profile id.");
@@ -52,120 +50,107 @@ export function parseLearningPlan(value: unknown): LearningPlan {
 
 export function assembleLearningPlan(input: {
   title: string;
-  startDate: string;
   profileId: string;
   sourceProfileUpdatedAt: string;
   generatedBy: LearningPlan["generatedBy"];
-  days: { date: string; tasks: PlannedTask[] }[];
-  expectedDays?: number;
+  lessons: {
+    skill: string;
+    topic: string;
+    kind?: Lesson["kind"];
+    tasks: PlannedTask[];
+  }[];
+  expectedLessons?: number;
 }): LearningPlan {
   const plan: LearningPlan = {
     id: crypto.randomUUID(),
-    version: 1,
+    version: 2,
     title: input.title,
     createdAt: new Date().toISOString(),
-    startDate: input.startDate,
-    days: input.days.map((day, index) => ({
-      date: day.date,
+    lessons: input.lessons.map((lesson, index) => ({
+      id: crypto.randomUUID(),
       index,
-      tasks: day.tasks,
+      skill: lesson.skill,
+      topic: lesson.topic,
+      kind: lesson.kind ?? "lesson",
+      tasks: lesson.tasks,
     })),
     profileId: input.profileId,
     generatedBy: input.generatedBy,
     sourceProfileUpdatedAt: input.sourceProfileUpdatedAt,
   };
   const issues = validateLearningPlan(plan);
-  if (input.expectedDays !== undefined && plan.days.length !== input.expectedDays) {
-    issues.push(`Plan must contain exactly ${input.expectedDays} days.`);
+  if (input.expectedLessons !== undefined && plan.lessons.length !== input.expectedLessons) {
+    issues.push(`Plan must contain exactly ${input.expectedLessons} lessons.`);
   }
   if (issues.length > 0) throw new Error(issues[0]);
   return plan;
-}
-
-export function planDayForDate(plan: LearningPlan, date = localDateISO()): PlanDay | null {
-  return plan.days.find((day) => day.date === date) ?? null;
 }
 
 export function isTaskComplete(progress: Progress, taskId: string): boolean {
   return progress.completedTaskIds.includes(taskId);
 }
 
-export function chosenTaskForDay(day: PlanDay, chosenTaskId?: string): PlannedTask | null {
-  const chosen = chosenTaskId ? day.tasks.find((task) => task.id === chosenTaskId) : undefined;
+export function isLessonComplete(lesson: Lesson, progress: Progress): boolean {
+  return lesson.tasks.some((task) => isTaskComplete(progress, task.id));
+}
+
+export function currentLesson(plan: LearningPlan, progress: Progress): Lesson | null {
+  return plan.lessons.find((lesson) => !isLessonComplete(lesson, progress)) ?? null;
+}
+
+export function currentLessonIndex(plan: LearningPlan, progress: Progress): number {
+  return plan.lessons.findIndex((lesson) => !isLessonComplete(lesson, progress));
+}
+
+export function chosenTaskForLesson(
+  lesson: Lesson,
+  chosenTaskId?: string,
+): PlannedTask | null {
+  const chosen = chosenTaskId
+    ? lesson.tasks.find((task) => task.id === chosenTaskId)
+    : undefined;
   if (chosen) return chosen;
-  return day.tasks.length === 1 ? day.tasks[0] : null;
+  return lesson.tasks.length === 1 ? lesson.tasks[0] : null;
 }
 
-export function materializeTask(
+export function completeTaskDirect(
+  progress: Progress,
   task: PlannedTask,
-  progress: Progress,
-  deadlineTime: string,
-): DailyTask {
-  return {
-    ...task,
-    deadlineISO: deadlineFor(task.date, deadlineTime),
-    status: isTaskComplete(progress, task.id) ? "passed" : "todo",
-  };
-}
-
-export function materializeDailyTask(
-  day: PlanDay,
-  progress: Progress,
-  deadlineTime: string,
-  chosenTaskId?: string,
-): DailyTask | null {
-  const task = chosenTaskForDay(day, chosenTaskId);
-  return task ? materializeTask(task, progress, deadlineTime) : null;
-}
-
-export function activeBlockingTask(
-  plan: LearningPlan,
-  progress: Progress,
-  deadlineTime: string,
-  date = localDateISO(),
-  chosenTaskId?: string,
-): DailyTask | null {
-  const day = planDayForDate(plan, date);
-  if (!day) return null;
-  const task = materializeDailyTask(day, progress, deadlineTime, chosenTaskId);
-  return task?.status === "passed" ? null : task;
-}
-
-export function completeTaskDirect(progress: Progress, task: DailyTask): CompletionResult {
-  if (task.status === "passed") {
+): CompletionResult {
+  if (isTaskComplete(progress, task.id)) {
     throw new Error("Task is already complete.");
   }
   return completeTask(progress, {
     taskId: task.id,
-    date: task.date,
     difficulty: task.difficulty,
     kind: task.kind,
     title: task.title,
   });
 }
 
-export function isPlanComplete(
-  plan: LearningPlan,
-  progress: Progress,
-  chosenTaskIds: Record<string, string> = {},
-): boolean {
-  return (
-    plan.days.length > 0 &&
-    plan.days.every((day) => {
-      const task = chosenTaskForDay(day, chosenTaskIds[day.date]);
-      return task ? isTaskComplete(progress, task.id) : false;
-    })
-  );
+export function isPlanComplete(plan: LearningPlan, progress: Progress): boolean {
+  return plan.lessons.length > 0 && plan.lessons.every((lesson) => isLessonComplete(lesson, progress));
 }
 
-export type PlanDayStatus = "done" | "today" | "missed" | "upcoming";
+export type LessonStatus = "done" | "current" | "upcoming";
 
-export function planDayStatus(
-  day: PlanDay,
+export function lessonStatus(
+  lesson: Lesson,
   progress: Progress,
-  today = localDateISO(),
-): PlanDayStatus {
-  if (day.tasks.some((task) => isTaskComplete(progress, task.id))) return "done";
-  if (day.date === today) return "today";
-  return day.date < today ? "missed" : "upcoming";
+  currentId: string | null,
+): LessonStatus {
+  if (isLessonComplete(lesson, progress)) return "done";
+  if (lesson.id === currentId) return "current";
+  return "upcoming";
+}
+
+export function lessonsDone(plan: LearningPlan, progress: Progress): number {
+  return plan.lessons.filter((lesson) => isLessonComplete(lesson, progress)).length;
+}
+
+export function planSkills(plan: LearningPlan): string[] {
+  return plan.lessons.reduce<string[]>(
+    (skills, lesson) => (skills.includes(lesson.skill) ? skills : [...skills, lesson.skill]),
+    [],
+  );
 }

@@ -13,7 +13,7 @@ export const FORMAT_LABEL: Record<PreferredFormat, string> = {
   practice: "Practice",
 };
 
-export type SkillRow = { name: string; level: string; focus: string };
+export type SkillRow = { name: string; level: string; focus: string; save?: boolean };
 
 export function skillLabel(skill: { name: string; level: string; focus: string }): string {
   const base = `${skill.name} (${skill.level || "unspecified level"})`;
@@ -64,25 +64,23 @@ export function BasicsStep({
 
 export function SkillsStep({
   rows,
-  onAdd,
   onUpdate,
   onRemove,
+  inputRef,
 }: {
   rows: SkillRow[];
-  onAdd: () => void;
   onUpdate: (index: number, patch: Partial<SkillRow>) => void;
   onRemove: (index: number) => void;
+  inputRef: (index: number, element: HTMLInputElement | null) => void;
 }) {
   return (
     <>
-      <button onClick={onAdd} className="push-btn push-btn-white w-full">
-        + Add another skill
-      </button>
       {rows.map((row, index) => (
         <div key={index} className="card">
           <label className="block text-[16px] font-semibold text-heading">
             Skill
             <input
+              ref={(element) => inputRef(index, element)}
               value={row.name}
               onChange={(event) => onUpdate(index, { name: event.target.value })}
               placeholder="Spanish"
@@ -116,6 +114,15 @@ export function SkillsStep({
               onChange={(event) => onUpdate(index, { focus: event.target.value })}
               placeholder="Speaking with confidence"
               className="field mt-1"
+            />
+          </label>
+          <label className="mt-3 flex min-h-11 items-center justify-between gap-3">
+            <span className="text-[15px] font-semibold text-heading">Save to my skills</span>
+            <input
+              type="checkbox"
+              checked={row.save !== false}
+              onChange={(event) => onUpdate(index, { save: event.target.checked })}
+              className="h-5 w-5 shrink-0 accent-sky-deep"
             />
           </label>
           {rows.length > 1 && (

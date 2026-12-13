@@ -3,14 +3,8 @@ import { z } from "zod";
 export const difficultySchema = z.enum(["easy", "medium", "hard"]);
 export type Difficulty = z.infer<typeof difficultySchema>;
 
-export const taskStatusSchema = z.enum([
-  "todo",
-  "in_progress",
-  "passed",
-  "failed",
-  "expired",
-]);
-export type TaskStatus = z.infer<typeof taskStatusSchema>;
+export const lessonKindSchema = z.enum(["lesson", "milestone"]);
+export type LessonKind = z.infer<typeof lessonKindSchema>;
 
 export const resourceSchema = z.object({
   label: z.string().min(1),
@@ -48,16 +42,7 @@ export const examSpecSchema = z.object({
 });
 export type ExamSpec = z.infer<typeof examSpecSchema>;
 
-function taskVariants<T extends z.ZodRawShape>(fields: T) {
-  return [
-    z.object({ ...fields, kind: z.literal("quick"), spec: quickSpecSchema }),
-    z.object({ ...fields, kind: z.literal("project"), spec: projectSpecSchema }),
-    z.object({ ...fields, kind: z.literal("exam"), spec: examSpecSchema }),
-  ] as const;
-}
-
-const plannedTaskFields = {
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+const taskFields = {
   difficulty: difficultySchema,
   title: z.string().min(1),
   objectives: z.array(z.string().min(1)).min(1),
@@ -66,60 +51,87 @@ const plannedTaskFields = {
   estMinutes: z.number().int().positive(),
 };
 
-export const plannedTaskInputSchema = z.discriminatedUnion(
-  "kind",
-  taskVariants(plannedTaskFields),
-);
+function taskVariants<T extends z.ZodRawShape>(fields: T) {
+  return [
+    z.object({ ...fields, kind: z.literal("quick"), spec: quickSpecSchema }),
+    z.object({ ...fields, kind: z.literal("project"), spec: projectSpecSchema }),
+    z.object({ ...fields, kind: z.literal("exam"), spec: examSpecSchema }),
+  ] as const;
+}
+
+export const plannedTaskInputSchema = z.discriminatedUnion("kind", [
+  z.object({ ...taskFields, kind: z.literal("quick"), spec: quickSpecSchema }),
+  z.object({ ...taskFields, kind: z.literal("project"), spec: projectSpecSchema }),
+]);
+export type PlannedTaskInput = z.infer<typeof plannedTaskInputSchema>;
 
 export const plannedTaskSchema = z.discriminatedUnion(
   "kind",
-  taskVariants({ id: z.string().min(1), ...plannedTaskFields }),
+  taskVariants({ id: z.string().min(1), ...taskFields }),
 );
 export type PlannedTask = z.infer<typeof plannedTaskSchema>;
-export type PlannedTaskInput = z.infer<typeof plannedTaskInputSchema>;
 
-export const dailyTaskSchema = z.discriminatedUnion(
-  "kind",
-  taskVariants({
-    id: z.string().min(1),
-    ...plannedTaskFields,
-    deadlineISO: z.string().min(1),
-    status: taskStatusSchema,
-  }),
-);
-export type DailyTask = z.infer<typeof dailyTaskSchema>;
-
-const planDayDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const planDayIndex = z.number().int().min(0);
-
-export const planDaySchema = z.union([
-  z.object({
-    date: planDayDate,
-    index: planDayIndex,
-    tasks: z.array(plannedTaskSchema).min(1).max(5),
-  }),
-  z
-    .object({
-      date: planDayDate,
-      index: planDayIndex,
-      task: plannedTaskSchema,
-    })
-    .transform((day) => ({ date: day.date, index: day.index, tasks: [day.task] })),
-]);
-export type PlanDay = z.infer<typeof planDaySchema>;
+export const lessonSchema = z.object({
+  id: z.string().min(1),
+  index: z.number().int().min(0),
+  skill: z.string().min(1),
+  topic: z.string().min(1),
+  kind: lessonKindSchema,
+  tasks: z.array(plannedTaskSchema).min(1).max(5),
+});
+export type Lesson = z.infer<typeof lessonSchema>;
 
 export const learningPlanSchema = z.object({
   id: z.string().min(1),
-  version: z.literal(1),
+  version: z.literal(2),
   title: z.string().min(1),
   createdAt: z.string().min(1),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  days: z.array(planDaySchema).min(1).max(31),
+  lessons: z.array(lessonSchema).min(1).max(31),
   profileId: z.string().min(1),
   generatedBy: z.enum(["api", "cli", "manual"]),
   sourceProfileUpdatedAt: z.string().min(1),
 });
 export type LearningPlan = z.infer<typeof learningPlanSchema>;
+
+const legacyTaskFields = {
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ...taskFields,
+};
+
+export const legacyPlannedTaskSchema = z.discriminatedUnion(
+  "kind",
+  taskVariants({ id: z.string().min(1), ...legacyTaskFields }),
+);
+export type LegacyPlannedTask = z.infer<typeof legacyPlannedTaskSchema>;
+
+export const legacyPlanDaySchema = z.union([
+  z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    index: z.number().int().min(0).optional(),
+    tasks: z.array(legacyPlannedTaskSchema).min(1).max(5),
+  }),
+  z
+    .object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      index: z.number().int().min(0).optional(),
+      task: legacyPlannedTaskSchema,
+    })
+    .transform((day) => ({ date: day.date, index: day.index, tasks: [day.task] })),
+]);
+export type LegacyPlanDay = z.infer<typeof legacyPlanDaySchema>;
+
+export const legacyLearningPlanSchema = z.object({
+  id: z.string().min(1),
+  version: z.literal(1),
+  title: z.string().min(1),
+  createdAt: z.string().min(1),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  days: z.array(legacyPlanDaySchema).min(1).max(31),
+  profileId: z.string().min(1),
+  generatedBy: z.enum(["api", "cli", "manual"]),
+  sourceProfileUpdatedAt: z.string().min(1),
+});
+export type LegacyLearningPlan = z.infer<typeof legacyLearningPlanSchema>;
 
 export const surveyAnswerSchema = z.object({
   id: z.string().min(1),
@@ -137,10 +149,13 @@ export const preferredFormatSchema = z.enum([
 ]);
 export type PreferredFormat = z.infer<typeof preferredFormatSchema>;
 
+const lessonMinutesSchema = z.number().int().min(5).max(720);
+
 export const learnerProfileSchema = z.object({
   id: z.string().min(1),
   displayName: z.string().default(""),
-  dailyMinutes: z.number().int().positive().default(60),
+  lessonMinutesMin: lessonMinutesSchema.default(60),
+  lessonMinutesMax: lessonMinutesSchema.default(120),
   targetSkills: z.array(z.string()).default([]),
   skillLevels: z
     .array(z.object({ name: z.string(), level: z.string(), focus: z.string().default("") }))
@@ -158,22 +173,67 @@ export const learnerProfileSchema = z.object({
 });
 export type LearnerProfile = z.infer<typeof learnerProfileSchema>;
 
-export const blockConfigSchema = z.object({
-  enabled: z.boolean(),
-  deadlineTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  screenTimeLimitMinutes: z.number().int().min(5).max(1440).default(120),
-  blockedPackages: z.array(z.string().min(1)),
-});
-export type BlockConfig = z.infer<typeof blockConfigSchema>;
-
 export const progressSchema = z.object({
   xp: z.number().int().min(0),
   level: z.number().int().min(1),
-  streakDays: z.number().int().min(0),
-  lastCompletedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   completedTaskIds: z.array(z.string().min(1)),
 });
 export type Progress = z.infer<typeof progressSchema>;
+
+export const savedSkillSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  level: z.string().default(""),
+  focus: z.string().default(""),
+  preferredFormats: z.array(preferredFormatSchema).default([]),
+  lessonMinutesMin: lessonMinutesSchema.default(60),
+  lessonMinutesMax: lessonMinutesSchema.default(120),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+export type SavedSkill = z.infer<typeof savedSkillSchema>;
+
+export const planOutlineSkillSchema = z.object({
+  name: z.string().min(1),
+  lessons: z.number().int().min(1).max(31),
+  goals: z.array(z.string()).default([]),
+  projectArc: z.string().default(""),
+});
+export type PlanOutlineSkill = z.infer<typeof planOutlineSkillSchema>;
+
+export const planOutlineSchema = z.object({
+  title: z.string().min(1),
+  skills: z.array(planOutlineSkillSchema).min(1),
+  totalLessons: z.number().int().min(1).max(31),
+  warnings: z.array(z.string()).default([]),
+});
+export type PlanOutline = z.infer<typeof planOutlineSchema>;
+
+export const lessonPlanEntrySchema = z.object({
+  index: z.number().int().min(0),
+  skill: z.string().min(1),
+  kind: lessonKindSchema,
+});
+export type LessonPlanEntry = z.infer<typeof lessonPlanEntrySchema>;
+
+export const planDraftSchema = z.object({
+  id: z.string().min(1),
+  profileId: z.string().min(1),
+  sourceProfileUpdatedAt: z.string().min(1),
+  title: z.string().min(1),
+  requestedLessons: z.number().int().min(1).max(31),
+  optionsPerLesson: z.number().int().min(1).max(5),
+  lessonMinutesMin: lessonMinutesSchema,
+  lessonMinutesMax: lessonMinutesSchema,
+  skillOrder: z.enum(["focus", "mix"]),
+  outline: planOutlineSchema.nullable(),
+  lessonPlan: z.array(lessonPlanEntrySchema).max(31),
+  chunks: z.array(z.array(lessonSchema).min(1).max(7)),
+  nextChunk: z.number().int().min(0),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+export type PlanDraft = z.infer<typeof planDraftSchema>;
 
 export const aiSettingsSchema = z.object({
   mode: z.enum(["api", "acp", "manual"]),

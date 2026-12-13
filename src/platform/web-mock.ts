@@ -1,5 +1,4 @@
-import type { BlockerPort, BlockerState, ClipboardPort, Platform, StoragePort } from "./types";
-import { shouldBlock } from "../domain/deadline";
+import type { ClipboardPort, Platform, StoragePort } from "./types";
 
 const PREFIX = "skillday.";
 
@@ -15,26 +14,6 @@ export const webStorage: StoragePort = {
   },
 };
 
-export const webBlocker: BlockerPort = {
-  async apply({ config, taskComplete, deadlineISO }): Promise<BlockerState> {
-    if (!config.enabled) {
-      return { status: "disabled", native: false, mechanism: "deadline" };
-    }
-    if (!deadlineISO) {
-      return { status: "ok", native: false, mechanism: "deadline" };
-    }
-    const blocking = shouldBlock(
-      { status: taskComplete ? "passed" : "todo", deadlineISO },
-      config,
-    );
-    return {
-      status: blocking ? "blocking" : "ok",
-      native: false,
-      mechanism: "deadline",
-    };
-  },
-};
-
 export const webClipboard: ClipboardPort = {
   async read() {
     return navigator.clipboard.readText();
@@ -45,5 +24,5 @@ export const webClipboard: ClipboardPort = {
 };
 
 export function createWebPlatform(): Platform {
-  return { kind: "web", storage: webStorage, blocker: webBlocker, clipboard: webClipboard };
+  return { kind: "web", storage: webStorage, clipboard: webClipboard };
 }

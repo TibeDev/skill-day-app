@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Progress } from "../../domain/schemas";
 import { XP_PER_LEVEL } from "../../domain/xp";
-import { Bolt, Check, Flame, Star } from "../shared/Icon";
+import { Bolt, Check, Star } from "../shared/Icon";
 
 type Props = {
   progress: Progress;
@@ -10,16 +10,15 @@ type Props = {
 export function ProgressScreen({ progress }: Props) {
   const levelXp = progress.xp % XP_PER_LEVEL;
   const nextLevelXp = XP_PER_LEVEL - levelXp;
+  const lessonsDone = progress.completedTaskIds.length;
 
   return (
     <div className="flex flex-col gap-4">
       <h2 className="font-display text-[22px] font-bold text-heading">Your progress</h2>
 
-      {progress.xp === 0 &&
-        progress.streakDays === 0 &&
-        progress.completedTaskIds.length === 0 && (
-          <p className="text-[16px] text-muted">Finish your first task to start your XP and streak.</p>
-        )}
+      {progress.xp === 0 && lessonsDone === 0 && (
+        <p className="text-[16px] text-muted">Finish your first lesson to earn XP.</p>
+      )}
 
       <section className="card">
         <div className="flex items-center justify-between gap-3">
@@ -37,11 +36,10 @@ export function ProgressScreen({ progress }: Props) {
         </div>
       </section>
 
-      <section className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-hairline-strong bg-hairline-strong">
+      <section className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-hairline-strong bg-hairline-strong">
         <Stat icon={<Star size={18} />} label="Level" value={String(progress.level)} />
         <Stat icon={<Bolt size={18} />} label="XP" value={String(progress.xp)} />
-        <Stat icon={<Flame size={18} />} label="Day streak" value={String(progress.streakDays)} />
-        <Stat icon={<Check size={18} />} label="Tasks done" value={String(progress.completedTaskIds.length)} />
+        <Stat icon={<Check size={18} />} label="Lessons done" value={String(lessonsDone)} />
       </section>
     </div>
   );

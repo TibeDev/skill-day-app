@@ -1,17 +1,16 @@
-import type { LearnerProfile, LearningPlan, PlannedTask } from "../../../domain/schemas";
+import type { LearnerProfile, LearningPlan, Lesson } from "../../../domain/schemas";
 import { assembleLearningPlan } from "../../../domain/plan";
 import { platform } from "../../../platform";
 
 type ParsedPlan = {
   title: string;
-  startDate: string;
-  days: { date: string; tasks: PlannedTask[] }[];
+  lessons: Lesson[];
 };
 
 export async function importPlanFromClipboard(input: {
   profile: LearnerProfile;
   parse: (text: string) => ParsedPlan;
-  expectedDays?: number;
+  expectedLessons?: number;
   readErrorMessage: string;
   emptyMessage: string;
 }): Promise<{ plan: LearningPlan } | { error: string }> {
@@ -27,12 +26,11 @@ export async function importPlanFromClipboard(input: {
     return {
       plan: assembleLearningPlan({
         title: parsed.title,
-        startDate: parsed.startDate,
         profileId: input.profile.id,
         sourceProfileUpdatedAt: input.profile.updatedAt ?? input.profile.createdAt,
         generatedBy: "manual",
-        days: parsed.days,
-        expectedDays: input.expectedDays,
+        lessons: parsed.lessons,
+        expectedLessons: input.expectedLessons,
       }),
     };
   } catch (cause) {

@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { LearnerProfile, PreferredFormat } from "../../../domain/schemas";
+import type { SavedSkillInput } from "../../../domain/skills";
 import { ArrowLeft, X } from "../../shared/Icon";
 import {
   BasicsStep,
@@ -15,7 +16,7 @@ const STEPS = [
   {
     key: "basics",
     question: "Let's set up your coach",
-    helper: "This is how your coach will talk to you.",
+    helper: "This is how your coach will talk to you. Next you will make or import a plan.",
     optional: false,
   },
   {
@@ -38,8 +39,8 @@ const STEPS = [
   },
   {
     key: "review",
-    question: "Ready to build your plan?",
-    helper: "Check it over. You can change it later.",
+    question: "Ready to save your profile?",
+    helper: "Next you will make or import a plan. You can change this later.",
     optional: false,
   },
 ] as const;
@@ -94,7 +95,7 @@ function briefDraft(profile: LearnerProfile): string {
     skillLevels ? `Current levels: ${skillLevels}.` : "",
     profile.motivation ? `Why now: ${profile.motivation}.` : "",
     profile.constraints ? `Constraints: ${profile.constraints}.` : "",
-    `They can invest about ${profile.dailyMinutes} minutes per day.`,
+    `They can invest about ${profile.lessonMinutesMin}-${profile.lessonMinutesMax} minutes per lesson.`,
     `They prefer ${formats}. Every task should end in a concrete, checkable outcome.`,
     profile.anythingElse ? `Also: ${profile.anythingElse}.` : "",
   ]
@@ -112,7 +113,7 @@ export function OnboardingWizard({
   initialProfile: LearnerProfile | null;
   skipName?: boolean;
   blank?: boolean;
-  onComplete: (profile: LearnerProfile) => void;
+  onComplete: (profile: LearnerProfile, savedSkills: SavedSkillInput[]) => void;
   onCancel?: () => void;
 }) {
   const seed = blank ? null : initialProfile;
@@ -120,12 +121,15 @@ export function OnboardingWizard({
   const [step, setStep] = useState(0);
   const [displayName, setDisplayName] = useState(seededName);
   const [desiredOutcome, setDesiredOutcome] = useState(seed?.desiredOutcome ?? "");
+  const skillInputs = useRef<(HTMLInputElement | null)[]>([]);
   const [skillRows, setSkillRows] = useState<SkillRow[]>(() => {
-    if (seed?.skillLevels.length) return seed.skillLevels;
-    if (seed?.targetSkills.length) {
-      return seed.targetSkills.map((name) => ({ name, level: "", focus: "" }));
+    if (seed?.skillLevels.length) {
+      return seed.skillLevels.map((skill) => ({ ...skill, save: true }));
     }
-    return [{ name: "", level: "", focus: "" }];
+    if (seed?.targetSkills.length) {
+      return seed.targetSkills.map((name) => ({ name, level: "", focus: "", save: true }));
+    }
+    return [{ name: "", level: "", focus: "", save: true }];
   });
   const [motivation, setMotivation] = useState(seed?.motivation ?? "");
   const [constraints, setConstraints] = useState(seed?.constraints ?? "");
@@ -145,7 +149,8 @@ export function OnboardingWizard({
     return {
       id: initialProfile?.id ?? crypto.randomUUID(),
       displayName,
-      dailyMinutes: initialProfile?.dailyMinutes ?? 30,
+      lessonMinutesMin: initialProfile?.lessonMinutesMin ?? 60,
+      lessonMinutesMax: initialProfile?.lessonMinutesMax ?? 120,
       targetSkills: skillLevels.map((skill) => skill.name),
       skillLevels,
       desiredOutcome,
@@ -172,7 +177,13 @@ export function OnboardingWizard({
   ]);
 
   function addSkillRow() {
-    setSkillRows((current) => [...current, { name: "", level: "", focus: "" }]);
+    const nextIndex = skillRows.length;
+    setSkillRows((current) => [...current, { name: "", level: "", focus: "", save: true }]);
+    requestAnimationFrame(() => {
+      const input = skillInputs.current[nextIndex];
+      input?.scrollIntoView({ block: "center" });
+      input?.focus();
+    });
   }
 
   function updateSkillRow(index: number, patch: Partial<SkillRow>) {
@@ -221,12 +232,25 @@ export function OnboardingWizard({
       setError("A display name is required.");
       return;
     }
-    onComplete({
-      ...profile,
-      surveyResponses: surveyFor(profile),
-      agentBrief: brief.trim(),
-      onboardingCompletedAt: new Date().toISOString(),
-    });
+    const savedSkills: SavedSkillInput[] = skillRows
+      .filter((row) => row.name.trim() && row.save !== false)
+      .map((row) => ({
+        name: row.name.trim(),
+        level: row.level,
+        focus: row.focus.trim(),
+        preferredFormats: formats,
+        lessonMinutesMin: profile.lessonMinutesMin,
+        lessonMinutesMax: profile.lessonMinutesMax,
+      }));
+    onComplete(
+      {
+        ...profile,
+        surveyResponses: surveyFor(profile),
+        agentBrief: brief.trim(),
+        onboardingCompletedAt: new Date().toISOString(),
+      },
+      savedSkills,
+    );
   }
 
   const skippable = STEPS[step]?.optional ?? false;
@@ -297,9 +321,11 @@ export function OnboardingWizard({
           {currentStep === "skills" && (
             <SkillsStep
               rows={skillRows}
-              onAdd={addSkillRow}
               onUpdate={updateSkillRow}
               onRemove={removeSkillRow}
+              inputRef={(index, element) => {
+                skillInputs.current[index] = element;
+              }}
             />
           )}
 
@@ -344,8 +370,13 @@ export function OnboardingWizard({
               {error}
             </p>
           )}
+          {currentStep === "skills" && (
+            <button onClick={addSkillRow} className="push-btn push-btn-white w-full">
+              + Add skill
+            </button>
+          )}
           <button onClick={next} className="push-btn w-full">
-            {currentStep === "review" ? "Build my plan" : "Continue"}
+            {currentStep === "review" ? "Finish setup" : "Continue"}
           </button>
         </div>
       </footer>

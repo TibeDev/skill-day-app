@@ -1,37 +1,53 @@
 import { describe, expect, it } from "vitest";
-import { blockConfigSchema, dailyTaskSchema, difficultySchema, learnerProfileSchema } from "./schemas";
+import {
+  difficultySchema,
+  learnerProfileSchema,
+  legacyLearningPlanSchema,
+  plannedTaskInputSchema,
+  plannedTaskSchema,
+  progressSchema,
+  savedSkillSchema,
+} from "./schemas";
 
-const task = {
+const quickTask = {
   id: "task-1",
-  date: "2026-12-11",
   difficulty: "easy",
   title: "Learn compound interest",
   objectives: ["Explain compounding"],
   steps: ["Read a primer", "Work an example"],
   resources: [],
   estMinutes: 45,
-  deadlineISO: "2026-12-11T19:00:00.000Z",
   kind: "quick",
   spec: { summary: "Quick lesson", checklist: ["Explain it back"] },
-  status: "todo",
 };
 
-const projectSpec = {
-  brief: "Build it",
-  deliverables: ["A file"],
-  requirements: ["It works"],
-  rubric: ["Works"],
-};
-
-const examSpec = {
-  topic: "Basics",
-  passScore: 70,
-  questions: [{ id: "q1", kind: "short", prompt: "Explain it", answerKey: "Because" }],
+const examTask = {
+  ...quickTask,
+  kind: "exam",
+  spec: {
+    topic: "Basics",
+    passScore: 70,
+    questions: [{ id: "q1", kind: "short", prompt: "Explain it", answerKey: "Because" }],
+  },
 };
 
 describe("schemas", () => {
-  it("accepts a valid daily task", () => {
-    expect(dailyTaskSchema.parse(task).title).toBe("Learn compound interest");
+  it("accepts a planned task without a date", () => {
+    expect(plannedTaskSchema.parse(quickTask).title).toBe("Learn compound interest");
+  });
+
+  it("strips a legacy date from a stored task", () => {
+    const parsed = plannedTaskSchema.parse({ ...quickTask, date: "2026-12-11" });
+    expect("date" in parsed).toBe(false);
+  });
+
+  it("never accepts an exam as new plan input", () => {
+    expect(plannedTaskInputSchema.safeParse(quickTask).success).toBe(true);
+    expect(plannedTaskInputSchema.safeParse(examTask).success).toBe(false);
+  });
+
+  it("still parses a legacy exam task", () => {
+    expect(plannedTaskSchema.parse(examTask).kind).toBe("exam");
   });
 
   it("rejects an unknown difficulty", () => {
@@ -40,44 +56,65 @@ describe("schemas", () => {
 
   it("rejects a task whose spec does not match its kind", () => {
     expect(
-      dailyTaskSchema.safeParse({ ...task, kind: "quick", spec: projectSpec }).success,
+      plannedTaskSchema.safeParse({
+        ...quickTask,
+        spec: { brief: "Build it", deliverables: ["A"], requirements: ["B"], rubric: ["C"] },
+      }).success,
     ).toBe(false);
-    expect(
-      dailyTaskSchema.safeParse({ ...task, kind: "project", spec: examSpec }).success,
-    ).toBe(false);
   });
 
-  it("rejects a malformed deadline time", () => {
-    const result = blockConfigSchema.safeParse({
-      enabled: true,
-      deadlineTime: "7pm",
-      blockedPackages: ["com.instagram.android"],
-    });
-    expect(result.success).toBe(false);
+  it("parses a legacy plan with days, dates, and exams", () => {
+    const legacy = {
+      id: "plan-1",
+      version: 1,
+      title: "Legacy",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      startDate: "2026-12-11",
+      days: [
+        {
+          date: "2026-12-11",
+          index: 0,
+          tasks: [{ ...examTask, date: "2026-12-11" }],
+        },
+      ],
+      profileId: "p1",
+      generatedBy: "manual",
+      sourceProfileUpdatedAt: "2026-12-01T00:00:00.000Z",
+    };
+    const parsed = legacyLearningPlanSchema.parse(legacy);
+    expect(parsed.days[0].tasks[0].kind).toBe("exam");
   });
 
-  it("defaults an old config to a 120 minute screen-time limit", () => {
-    const result = blockConfigSchema.parse({
-      enabled: true,
-      deadlineTime: "19:00",
-      blockedPackages: ["com.instagram.android"],
-    });
-    expect(result.screenTimeLimitMinutes).toBe(120);
-  });
-
-  it("defaults a legacy profile to the new survey fields", () => {
+  it("defaults a profile to a 60-120 lesson range", () => {
     const result = learnerProfileSchema.parse({
       id: "p1",
       createdAt: "2026-12-01T00:00:00.000Z",
     });
-    expect(result.skillLevels).toEqual([]);
+    expect(result.lessonMinutesMin).toBe(60);
+    expect(result.lessonMinutesMax).toBe(120);
     expect(result.anythingElse).toBe("");
-    expect(
-      learnerProfileSchema.parse({
-        id: "p2",
-        createdAt: "2026-12-01T00:00:00.000Z",
-        skillLevels: [{ name: "Spanish", level: "Beginner" }],
-      }).skillLevels[0].focus,
-    ).toBe("");
+  });
+
+  it("strips retired progress fields", () => {
+    const parsed = progressSchema.parse({
+      xp: 50,
+      level: 1,
+      streakDays: 4,
+      lastCompletedDate: "2026-12-10",
+      completedTaskIds: ["t1"],
+    });
+    expect(parsed).toEqual({ xp: 50, level: 1, completedTaskIds: ["t1"] });
+  });
+
+  it("defaults saved skill snapshot fields", () => {
+    const parsed = savedSkillSchema.parse({
+      id: "s1",
+      name: "Spanish",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    expect(parsed.level).toBe("");
+    expect(parsed.lessonMinutesMin).toBe(60);
+    expect(parsed.lessonMinutesMax).toBe(120);
   });
 });

@@ -1,84 +1,118 @@
 import { useState } from "react";
 import type { LearningPlan, Progress } from "../../../domain/schemas";
-import { localDateISO } from "../../../domain/deadline";
-import { materializeTask, planDayStatus } from "../../../domain/plan";
+import {
+  currentLesson,
+  isTaskComplete,
+  lessonStatus,
+  planSkills,
+} from "../../../domain/plan";
 import { TaskDetails } from "../../shared/TaskDetails";
-import { formatDay } from "../../shared/formatDate";
-import { Check, Lock, Star } from "../../shared/Icon";
+import { Check, Star } from "../../shared/Icon";
 
-const STATUS_LABEL: Record<string, string> = {
+const STATUS_LABEL = {
   done: "Done",
-  today: "Today",
-  missed: "Missed",
-  upcoming: "Locked",
-};
+  current: "Current",
+  upcoming: "Upcoming",
+} as const;
 
 export function MobilePlanScreen({
   plan,
   progress,
-  deadlineTime,
+  onCreatePlan,
+  onImportPlan,
+  onReplacePlan,
 }: {
   plan: LearningPlan;
   progress: Progress;
-  deadlineTime: string;
+  onCreatePlan: () => void;
+  onImportPlan: () => void;
+  onReplacePlan: () => void;
 }) {
-  const today = localDateISO();
   const [expanded, setExpanded] = useState<string | null>(null);
+  const current = currentLesson(plan, progress);
+  const currentId = current?.id ?? null;
+  const skills = planSkills(plan);
 
-  function toggle(date: string) {
-    setExpanded((current) => (current === date ? null : date));
+  function toggle(lessonId: string) {
+    setExpanded((value) => (value === lessonId ? null : lessonId));
   }
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="grid gap-2 sm:grid-cols-3">
+        <button onClick={onCreatePlan} className="push-btn w-full">
+          Create a plan
+        </button>
+        <button onClick={onImportPlan} className="push-btn push-btn-white w-full">
+          Import a plan
+        </button>
+        <button onClick={onReplacePlan} className="push-btn push-btn-white w-full">
+          Replace current plan
+        </button>
+      </div>
+
       <div>
-        <h2 className="font-display text-[20px] font-bold text-heading">Your plan</h2>
+        <h2 className="font-display text-[22px] font-bold text-heading">{plan.title}</h2>
         <p className="mt-1 text-[15px] text-muted">
-          {plan.days.length} days · {plan.title}
+          {plan.lessons.length} lessons · {skills.length} skills
         </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {skills.map((skill) => (
+            <span key={skill} className="chip">
+              {skill}
+            </span>
+          ))}
+        </div>
       </div>
 
       <div className="flex flex-col border-t border-hairline">
-        {plan.days.map((day) => {
-          const status = planDayStatus(day, progress, today);
-          const locked = status === "upcoming";
-          const open = expanded === day.date && !locked;
+        {plan.lessons.map((lesson) => {
+          const status = lessonStatus(lesson, progress, currentId);
+          const open = expanded === lesson.id;
           return (
-            <div key={day.date} className="border-b border-hairline">
+            <div key={lesson.id} className="border-b border-hairline">
               <button
                 type="button"
-                disabled={locked}
-                aria-expanded={locked ? undefined : open}
-                onClick={() => toggle(day.date)}
-                className={`flex min-h-14 w-full items-center gap-3 py-2 text-left ${
-                  locked ? "cursor-default" : "cursor-pointer"
-                }`}
+                aria-expanded={open}
+                onClick={() => toggle(lesson.id)}
+                className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
               >
                 <span
                   aria-hidden="true"
                   className={`node node-sm shrink-0 ${
-                    status === "done" ? "node-done" : status === "today" ? "node-today" : "node-locked"
+                    status === "done"
+                      ? "node-done"
+                      : status === "current"
+                        ? "node-today"
+                        : "node-locked"
                   }`}
                 >
-                  {status === "done" ? <Check /> : status === "today" ? <Star /> : <Lock />}
+                  {status === "done" ? <Check /> : status === "current" ? <Star /> : null}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className={`text-[15px] font-semibold ${locked ? "text-ink-soft" : "text-ink"}`}>
-                    Day {day.index + 1} · {formatDay(day.date)}
+                  <p className="text-[15px] font-semibold text-ink">
+                    Lesson {lesson.index + 1}
                   </p>
-                  {!locked && (
-                    <p className="text-[13px] text-ink-soft">
-                      {status === "done" ? "Done" : status === "today" ? "Today" : "Missed"}
-                    </p>
-                  )}
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <span className="chip">{lesson.skill}</span>
+                    <span className="chip">{lesson.topic}</span>
+                    {lesson.kind === "milestone" && (
+                      <span className="chip chip-xp">Milestone project</span>
+                    )}
+                  </div>
                 </div>
                 <span className="chip shrink-0">{STATUS_LABEL[status]}</span>
               </button>
 
               {open && (
                 <div className="flex flex-col gap-2 pb-3">
-                  {day.tasks.map((item) => (
-                    <TaskDetails key={item.id} task={materializeTask(item, progress, deadlineTime)} />
+                  {lesson.tasks.map((task) => (
+                    <TaskDetails
+                      key={task.id}
+                      task={task}
+                      complete={isTaskComplete(progress, task.id)}
+                      showEstimate={lesson.kind !== "milestone"}
+                    />
                   ))}
                 </div>
               )}

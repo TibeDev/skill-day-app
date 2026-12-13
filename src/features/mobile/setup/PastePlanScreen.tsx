@@ -15,13 +15,14 @@ export function PastePlanScreen({
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const fallbackSkill = profile.targetSkills[0] ?? "";
 
   async function useClipboardPlan() {
     setError("");
     setBusy(true);
     const result = await importPlanFromClipboard({
       profile,
-      parse: parseExistingPlan,
+      parse: (text) => parseExistingPlan(text, { skill: fallbackSkill }),
       readErrorMessage: "Could not read the clipboard. Copy the plan text, then try again.",
       emptyMessage: "The clipboard is empty. Copy the plan text first.",
     });
@@ -41,7 +42,7 @@ export function PastePlanScreen({
       </button>
 
       <section className="card">
-        <h2 className="font-display text-[20px] font-bold text-heading">Use an existing plan</h2>
+        <h2 className="font-display text-[20px] font-bold text-heading">Import a plan</h2>
         <p className="mt-1 text-[15px] text-muted">
           Copy a plan made somewhere else. Then tap the button below.
         </p>
@@ -53,7 +54,7 @@ export function PastePlanScreen({
           {busy ? "Adding your plan…" : "Use copied plan"}
         </button>
         <p className="mt-2 text-[14px] text-muted">
-          The days must be one after another. If something is wrong, the app tells you what to fix.
+          Lessons stay in their given order. Any dates in the plan are ignored. If something is wrong, the app tells you what to fix.
         </p>
       </section>
 

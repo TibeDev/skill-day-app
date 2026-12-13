@@ -1,54 +1,34 @@
 import { describe, expect, it } from "vitest";
-import type {
-  DailyTask,
-  LearnerProfile,
-  LearningPlan,
-  PlannedTask,
-  Progress,
-} from "./schemas";
+import type { Lesson, LearningPlan, PlannedTask, Progress } from "./schemas";
 import {
-  activeBlockingTask,
   assembleLearningPlan,
+  chosenTaskForLesson,
   completeTaskDirect,
-  chosenTaskForDay,
+  currentLesson,
+  currentLessonIndex,
   isPlanComplete,
-  materializeTask,
+  lessonStatus,
+  lessonsDone,
+  milestoneForIndex,
   parseLearningPlan,
-  planDates,
-  planDayStatus,
+  planSkills,
   validateLearningPlan,
 } from "./plan";
 import { emptyProgress } from "./xp";
-import { deadlineFor } from "./deadline";
 
-const profile: LearnerProfile = {
-  id: "profile-1",
-  displayName: "Alex",
-  dailyMinutes: 60,
-  targetSkills: ["HTML"],
-  skillLevels: [{ name: "HTML", level: "Beginner", focus: "" }],
-  desiredOutcome: "",
-  preferredFormats: ["project"],
-  constraints: "",
-  motivation: "",
-  anythingElse: "",
-  surveyResponses: [],
-  agentBrief: "Build a small website.",
-  onboardingCompletedAt: "2026-12-11T00:00:00.000Z",
-  createdAt: "2026-12-11T00:00:00.000Z",
-  updatedAt: "2026-12-11T00:00:00.000Z",
-};
-
-function task(date: string, id = `task-${date}`, kind: PlannedTask["kind"] = "quick"): PlannedTask {
+function task(
+  id: string,
+  kind: PlannedTask["kind"] = "quick",
+  estMinutes = 45,
+): PlannedTask {
   const base = {
     id,
-    date,
     difficulty: "easy" as const,
-    title: `Task ${date}`,
+    title: `Task ${id}`,
     objectives: ["Learn one thing"],
     steps: ["Read", "Practice"],
     resources: [],
-    estMinutes: 45,
+    estMinutes,
   };
   if (kind === "quick") {
     return { ...base, kind, spec: { summary: "Short", checklist: ["Do it"] } };
@@ -76,196 +56,197 @@ function task(date: string, id = `task-${date}`, kind: PlannedTask["kind"] = "qu
   };
 }
 
-function planFor(days = 2): LearningPlan {
-  const dates = planDates("2026-12-11", days);
+function lesson(
+  index: number,
+  tasks: PlannedTask[] = [task(`task-${index}`)],
+  kind: Lesson["kind"] = "lesson",
+): { skill: string; topic: string; kind: Lesson["kind"]; tasks: PlannedTask[] } {
+  return { skill: "HTML", topic: `Topic ${index + 1}`, kind, tasks };
+}
+
+function planFor(count = 3): LearningPlan {
   return assembleLearningPlan({
     title: "Test plan",
-    startDate: "2026-12-11",
-    profileId: profile.id,
-    sourceProfileUpdatedAt: profile.createdAt,
+    profileId: "profile-1",
+    sourceProfileUpdatedAt: "2026-12-01T00:00:00.000Z",
     generatedBy: "manual",
-    days: dates.map((date) => ({ date, tasks: [task(date)] })),
+    lessons: Array.from({ length: count }, (_, index) => lesson(index)),
   });
 }
 
-function daily(task: PlannedTask, status: DailyTask["status"] = "todo"): DailyTask {
-  return {
-    ...task,
-    deadlineISO: `${task.date}T19:00:00.000Z`,
-    status,
-  };
-}
-
-describe("plan dates", () => {
-  it("builds consecutive local dates across a month boundary", () => {
-    expect(planDates("2026-12-30", 4)).toEqual([
-      "2026-12-30",
-      "2026-12-31",
-      "2027-01-01",
-      "2027-01-02",
-    ]);
+describe("lessons", () => {
+  it("marks every seventh 1-based lesson as a milestone", () => {
+    expect(milestoneForIndex(0)).toBe(false);
+    expect(milestoneForIndex(5)).toBe(false);
+    expect(milestoneForIndex(6)).toBe(true);
+    expect(milestoneForIndex(7)).toBe(false);
+    expect(milestoneForIndex(13)).toBe(true);
   });
 
   it("accepts a valid plan", () => {
     const plan = planFor(3);
     expect(validateLearningPlan(plan)).toEqual([]);
-    expect(parseLearningPlan(plan).days).toHaveLength(3);
+    expect(parseLearningPlan(plan).lessons).toHaveLength(3);
+    expect(plan.lessons.map((item) => item.index)).toEqual([0, 1, 2]);
   });
 
-  it("rejects non-consecutive dates", () => {
-    const plan = planFor(2);
-    const broken = {
-      ...plan,
-      days: [
-        plan.days[0],
-        {
-          ...plan.days[1],
-          date: "2026-12-20",
-          tasks: [{ ...plan.days[1].tasks[0], date: "2026-12-20" }],
-        },
-      ],
-    };
-    expect(validateLearningPlan(broken).length).toBeGreaterThan(0);
-    expect(() => parseLearningPlan(broken)).toThrow(/non-consecutive/i);
+  it("does not require imported plans to have milestones", () => {
+    const plan = planFor(7);
+    expect(plan.lessons.every((item) => item.kind === "lesson")).toBe(true);
+    expect(validateLearningPlan(plan)).toEqual([]);
   });
 
   it("rejects duplicate task ids", () => {
     const plan = planFor(2);
     const broken = {
       ...plan,
-      days: [
-        plan.days[0],
-        { ...plan.days[1], tasks: [{ ...plan.days[1].tasks[0], id: plan.days[0].tasks[0].id }] },
+      lessons: [
+        plan.lessons[0],
+        {
+          ...plan.lessons[1],
+          tasks: [{ ...plan.lessons[1].tasks[0], id: plan.lessons[0].tasks[0].id }],
+        },
       ],
     };
     expect(validateLearningPlan(broken).join(" ")).toMatch(/Duplicate/i);
   });
 
-  it("parses a legacy single-task day", () => {
-    const plan = planFor(2);
-    const legacy = {
+  it("rejects a milestone with more than one task or a non-project task", () => {
+    const plan = planFor(7);
+    const twoTasks = {
       ...plan,
-      days: plan.days.map((day) => ({
-        date: day.date,
-        index: day.index,
-        task: day.tasks[0],
-      })),
+      lessons: plan.lessons.map((item, index) =>
+        index === 6
+          ? {
+              ...item,
+              kind: "milestone" as const,
+              tasks: [task("m1", "project"), task("m2", "quick")],
+            }
+          : item,
+      ),
     };
-    const parsed = parseLearningPlan(legacy);
-    expect(parsed.days[0].tasks).toHaveLength(1);
-    expect(parsed.days[0].tasks[0].id).toBe(plan.days[0].tasks[0].id);
+    expect(validateLearningPlan(twoTasks).join(" ")).toMatch(/one project/i);
+
+    const quickMilestone = {
+      ...plan,
+      lessons: plan.lessons.map((item, index) =>
+        index === 6 ? { ...item, kind: "milestone" as const, tasks: [task("m1")] } : item,
+      ),
+    };
+    expect(validateLearningPlan(quickMilestone).join(" ")).toMatch(/one project/i);
   });
 
-  it("rejects an option whose date does not match its day", () => {
+  it("rejects a lesson with no tasks", () => {
     const plan = planFor(1);
-    const broken = {
-      ...plan,
-      days: [
-        {
-          ...plan.days[0],
-          tasks: [{ ...plan.days[0].tasks[0], date: "2026-12-12" }],
-        },
-      ],
-    };
-    expect(validateLearningPlan(broken).join(" ")).toMatch(/option date/i);
+    const broken = { ...plan, lessons: [{ ...plan.lessons[0], tasks: [] }] };
+    expect(validateLearningPlan(broken).join(" ")).toMatch(/1 to 5/i);
   });
 
-  it("requires a choice when a day has several options", () => {
-    const dates = planDates("2026-12-11", 1);
-    const plan = assembleLearningPlan({
-      title: "Choice plan",
-      startDate: "2026-12-11",
-      profileId: profile.id,
-      sourceProfileUpdatedAt: profile.createdAt,
-      generatedBy: "manual",
-      days: [
-        {
-          date: dates[0],
-          tasks: [task(dates[0], "a"), task(dates[0], "b")],
-        },
-      ],
-    });
-    const day = plan.days[0];
-    expect(chosenTaskForDay(day)).toBeNull();
-    expect(chosenTaskForDay(day, "b")?.id).toBe("b");
-    expect(activeBlockingTask(plan, emptyProgress(), "19:00", "2026-12-11")).toBeNull();
-    expect(
-      activeBlockingTask(plan, emptyProgress(), "19:00", "2026-12-11", "b")?.id,
-    ).toBe("b");
+  it("rejects a plan that exceeds 31 lessons", () => {
+    expect(() =>
+      assembleLearningPlan({
+        title: "Too long",
+        profileId: "profile-1",
+        sourceProfileUpdatedAt: "2026-12-01T00:00:00.000Z",
+        generatedBy: "manual",
+        lessons: Array.from({ length: 32 }, (_, index) => lesson(index)),
+      }),
+    ).toThrow(/1 to 31 lessons/i);
+  });
+
+  it("checks the expected lesson count", () => {
+    expect(() =>
+      assembleLearningPlan({
+        title: "Wrong count",
+        profileId: "profile-1",
+        sourceProfileUpdatedAt: "2026-12-01T00:00:00.000Z",
+        generatedBy: "manual",
+        lessons: Array.from({ length: 2 }, (_, index) => lesson(index)),
+        expectedLessons: 3,
+      }),
+    ).toThrow(/exactly 3 lessons/i);
   });
 });
 
-describe("materialization and status", () => {
-  it("adds deadline and derives passed status from progress", () => {
-    const plan = planFor(1);
-    const task = materializeTask(plan.days[0].tasks[0], emptyProgress(), "19:00");
-    expect(task.deadlineISO).toBe(deadlineFor("2026-12-11", "19:00"));
-    expect(task.status).toBe("todo");
-
-    const done = completeTaskDirect(
-      emptyProgress(),
-      daily(plan.days[0].tasks[0]),
-    ).progress;
-    expect(materializeTask(plan.days[0].tasks[0], done, "19:00").status).toBe("passed");
-  });
-
-  it("does not block when there is no task for today", () => {
-    const plan = planFor(2);
-    expect(activeBlockingTask(plan, emptyProgress(), "19:00", "2026-12-10")).toBeNull();
-    expect(activeBlockingTask(plan, emptyProgress(), "19:00", "2026-12-20")).toBeNull();
-    expect(activeBlockingTask(plan, emptyProgress(), "19:00", "2026-12-11")).not.toBeNull();
-  });
-
-  it("stops blocking once the task is complete", () => {
-    const plan = planFor(1);
-    const done = completeTaskDirect(emptyProgress(), daily(plan.days[0].tasks[0])).progress;
-    expect(activeBlockingTask(plan, done, "19:00", "2026-12-11")).toBeNull();
-  });
-
-  it("marks missed days without turning them into today", () => {
+describe("sequential progress", () => {
+  it("finds the first incomplete lesson", () => {
     const plan = planFor(3);
-    const progress: Progress = emptyProgress();
-    expect(planDayStatus(plan.days[0], progress, "2026-12-12")).toBe("missed");
-    expect(planDayStatus(plan.days[1], progress, "2026-12-12")).toBe("today");
-    expect(planDayStatus(plan.days[2], progress, "2026-12-12")).toBe("upcoming");
+    const progress: Progress = { ...emptyProgress(), completedTaskIds: ["task-0"] };
+    expect(currentLesson(plan, progress)?.index).toBe(1);
+    expect(currentLessonIndex(plan, progress)).toBe(1);
+    expect(lessonsDone(plan, progress)).toBe(1);
   });
 
-  it("detects a complete plan from the chosen task of every day", () => {
-    const days = planDates("2026-12-11", 2);
-    const first = task(days[0], "first");
-    const second = task(days[1], "second");
-    const built = assembleLearningPlan({
-      title: "Complete plan",
-      startDate: days[0],
-      profileId: profile.id,
-      sourceProfileUpdatedAt: profile.createdAt,
+  it("requires a choice when a lesson has several options", () => {
+    const plan = planFor(1);
+    const multi = assembleLearningPlan({
+      title: "Choice plan",
+      profileId: "profile-1",
+      sourceProfileUpdatedAt: "2026-12-01T00:00:00.000Z",
       generatedBy: "manual",
-      days: [
-        { date: days[0], tasks: [first] },
-        { date: days[1], tasks: [second] },
+      lessons: [{ ...lesson(0), tasks: [task("a"), task("b")] }],
+    });
+    const item = multi.lessons[0];
+    expect(plan.lessons[0].tasks).toHaveLength(1);
+    expect(chosenTaskForLesson(item)).toBeNull();
+    expect(chosenTaskForLesson(item, "b")?.id).toBe("b");
+  });
+
+  it("advances immediately after any option is completed", () => {
+    const plan = planFor(2);
+    const result = completeTaskDirect(emptyProgress(), plan.lessons[0].tasks[0]);
+    expect(result.progress.completedTaskIds).toEqual([plan.lessons[0].tasks[0].id]);
+    expect(currentLesson(plan, result.progress)?.index).toBe(1);
+  });
+
+  it("allows several lessons in one session", () => {
+    const plan = planFor(3);
+    let progress = emptyProgress();
+    progress = completeTaskDirect(progress, plan.lessons[0].tasks[0]).progress;
+    progress = completeTaskDirect(progress, plan.lessons[1].tasks[0]).progress;
+    expect(currentLesson(plan, progress)?.index).toBe(2);
+    expect(lessonsDone(plan, progress)).toBe(2);
+    expect(progress.xp).toBe(100);
+  });
+
+  it("is idempotent and rejects direct completion twice", () => {
+    const plan = planFor(1);
+    const done = completeTaskDirect(emptyProgress(), plan.lessons[0].tasks[0]).progress;
+    expect(() => completeTaskDirect(done, plan.lessons[0].tasks[0])).toThrow(/complete/i);
+  });
+
+  it("detects plan completion", () => {
+    const plan = planFor(2);
+    expect(isPlanComplete(plan, { ...emptyProgress(), completedTaskIds: ["task-0"] })).toBe(false);
+    expect(
+      isPlanComplete(plan, {
+        ...emptyProgress(),
+        completedTaskIds: ["task-0", "task-1"],
+      }),
+    ).toBe(true);
+  });
+
+  it("reports done, current, and upcoming lesson status", () => {
+    const plan = planFor(3);
+    const progress: Progress = { ...emptyProgress(), completedTaskIds: ["task-0"] };
+    const current = currentLesson(plan, progress);
+    expect(lessonStatus(plan.lessons[0], progress, current?.id ?? null)).toBe("done");
+    expect(lessonStatus(plan.lessons[1], progress, current?.id ?? null)).toBe("current");
+    expect(lessonStatus(plan.lessons[2], progress, current?.id ?? null)).toBe("upcoming");
+  });
+
+  it("lists plan skills in order without duplicates", () => {
+    const plan = assembleLearningPlan({
+      title: "Two skills",
+      profileId: "profile-1",
+      sourceProfileUpdatedAt: "2026-12-01T00:00:00.000Z",
+      generatedBy: "manual",
+      lessons: [
+        { ...lesson(0), skill: "HTML" },
+        { ...lesson(1), skill: "CSS" },
+        { ...lesson(2), skill: "HTML" },
       ],
     });
-    const progress = { ...emptyProgress(), completedTaskIds: ["first"] };
-    expect(isPlanComplete(built, progress)).toBe(false);
-    expect(isPlanComplete(built, { ...progress, completedTaskIds: ["first", "second"] })).toBe(true);
-  });
-});
-
-describe("completion gates", () => {
-  it("completes quick tasks on the phone", () => {
-    const result = completeTaskDirect(emptyProgress(), daily(task("2026-12-11")));
-    expect(result.progress.completedTaskIds).toEqual(["task-2026-12-11"]);
-  });
-
-  it("completes a project directly on the phone", () => {
-    const project = daily(task("2026-12-11", "project-1", "project"));
-    const result = completeTaskDirect(emptyProgress(), project);
-    expect(result.progress.completedTaskIds).toContain("project-1");
-    expect(result.progress.xp).toBeGreaterThan(0);
-  });
-
-  it("rejects direct completion when the task is already passed", () => {
-    const project = daily(task("2026-12-11", "project-1", "project"), "passed");
-    expect(() => completeTaskDirect(emptyProgress(), project)).toThrow(/complete/i);
+    expect(planSkills(plan)).toEqual(["HTML", "CSS"]);
   });
 });

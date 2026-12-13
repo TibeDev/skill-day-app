@@ -1,17 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { LearnerProfile, LearningPlan } from "../domain/schemas";
-import { localDateISO } from "../domain/deadline";
+import { useState } from "react";
+import type { LearnerProfile, LearningPlan, SavedSkill } from "../domain/schemas";
 import { emptyProgress } from "../domain/xp";
 import {
-  activeBlockingTask,
-  chosenTaskForDay,
+  chosenTaskForLesson,
   completeTaskDirect,
+  currentLesson,
   isPlanComplete,
-  materializeTask,
-  planDayForDate,
 } from "../domain/plan";
-import { platform } from "../platform";
-import type { BlockerState } from "../platform/types";
+import type { SavedSkillInput } from "../domain/skills";
+import { upsertSavedSkills } from "../domain/skills";
 import { usePersistedAppState } from "./persistence";
 import { MobileTodayScreen } from "../features/mobile/today/MobileTodayScreen";
 import { MobilePlanScreen } from "../features/mobile/plan/MobilePlanScreen";
@@ -20,14 +17,12 @@ import { OnboardingWizard } from "../features/mobile/setup/OnboardingWizard";
 import { PlanScreen } from "../features/mobile/setup/PlanScreen";
 import { PastePlanScreen } from "../features/mobile/setup/PastePlanScreen";
 import { ProgressScreen } from "../features/progress/ProgressScreen";
-import { Bolt, Book, Flame, Gear, Star } from "../features/shared/Icon";
+import { Bolt, Book, Gear, Star } from "../features/shared/Icon";
 
 type Tab = "today" | "plan" | "progress" | "settings";
 
 type View =
   | { kind: "today" }
-  | { kind: "survey" }
-  | { kind: "chooser" }
   | { kind: "paste" }
   | { kind: "builder"; fresh: boolean };
 
@@ -44,102 +39,54 @@ export function MobileApp() {
     profile,
     plan,
     progress,
-    config,
-    todayChoices,
+    skillLibrary,
+    lessonChoices,
+    planDraft,
     setProfile,
     setPlan,
     setProgress,
-    setConfig,
-    setTodayChoices,
+    setSkillLibrary,
+    setLessonChoices,
+    setPlanDraft,
   } = usePersistedAppState();
   const [tab, setTab] = useState<Tab>("today");
   const [view, setView] = useState<View>({ kind: "today" });
-  const [blocker, setBlocker] = useState<BlockerState>({
-    status: "disabled",
-    native: false,
-    mechanism: "deadline",
-  });
   const [actionError, setActionError] = useState("");
-  const forcedPlanRef = useRef<string | null>(null);
   const [celebration, setCelebration] = useState<{
     title: string;
     xp: number;
-    days: number;
+    lessons: number;
   } | null>(null);
-  const [now, setNow] = useState(() => new Date());
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const today = localDateISO(now);
-  const todayDay = useMemo(
-    () => (plan ? planDayForDate(plan, today) : null),
-    [plan, today],
-  );
-  const chosenTaskId = todayChoices[today];
-  const chosenTask = useMemo(
-    () => (todayDay ? chosenTaskForDay(todayDay, chosenTaskId) : null),
-    [todayDay, chosenTaskId],
-  );
-  const todayTask = useMemo(
-    () => (chosenTask ? materializeTask(chosenTask, progress, config.deadlineTime) : null),
-    [chosenTask, progress, config.deadlineTime],
-  );
-  const blockingTask = useMemo(
-    () =>
-      plan
-        ? activeBlockingTask(plan, progress, config.deadlineTime, today, chosenTaskId)
-        : null,
-    [plan, progress, config.deadlineTime, today, chosenTaskId],
-  );
-  const planComplete = plan ? isPlanComplete(plan, progress, todayChoices) : false;
-
-  useEffect(() => {
-    if (!ready || !profile || !plan || celebration || view.kind !== "today") return;
-    if (!planComplete || forcedPlanRef.current === plan.id) return;
-    forcedPlanRef.current = plan.id;
-    setView({ kind: "survey" });
-  }, [ready, profile, plan, planComplete, celebration, view]);
-
-  useEffect(() => {
-    if (!ready) return;
-    let cancelled = false;
-    void platform.blocker
-      .apply({
-        config,
-        taskComplete: blockingTask?.status === "passed",
-        deadlineISO: blockingTask?.deadlineISO,
-        taskTitle: blockingTask?.title,
-        taskDate: blockingTask?.date,
-      })
-      .then((state) => {
-        if (!cancelled) setBlocker(state);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [config, blockingTask, ready, now]);
+  const current = plan ? currentLesson(plan, progress) : null;
+  const chosenTask = current
+    ? chosenTaskForLesson(current, current ? lessonChoices[current.id] : undefined)
+    : null;
 
   function chooseTask(taskId: string) {
+    if (!current) return;
     setActionError("");
-    setTodayChoices((current) => ({ ...current, [today]: taskId }));
+    setLessonChoices((choices) => {
+      const next = { ...choices };
+      if (!taskId) delete next[current.id];
+      else next[current.id] = taskId;
+      return next;
+    });
   }
 
   function completeDirect() {
-    if (!todayTask) return;
+    if (!chosenTask) return;
     setActionError("");
     try {
-      const nextProgress = completeTaskDirect(progress, todayTask).progress;
-      const wasComplete = plan ? isPlanComplete(plan, progress, todayChoices) : false;
-      const isComplete = plan ? isPlanComplete(plan, nextProgress, todayChoices) : false;
+      const wasComplete = plan ? isPlanComplete(plan, progress) : false;
+      const nextProgress = completeTaskDirect(progress, chosenTask).progress;
+      const isComplete = plan ? isPlanComplete(plan, nextProgress) : false;
       setProgress(nextProgress);
       if (plan && !wasComplete && isComplete) {
         setCelebration({
           title: plan.title,
           xp: nextProgress.xp,
-          days: plan.days.length,
+          lessons: plan.lessons.length,
         });
       }
     } catch (cause) {
@@ -149,34 +96,32 @@ export function MobileApp() {
 
   function applyPlan(nextPlan: LearningPlan) {
     setPlan(nextPlan);
+    setPlanDraft(null);
+    setLessonChoices({});
     setView({ kind: "today" });
     setTab("today");
   }
 
-  function completeSurvey(nextProfile: LearnerProfile) {
+  function completeOnboarding(
+    nextProfile: LearnerProfile,
+    savedSkills: SavedSkillInput[],
+  ) {
     setProfile(nextProfile);
+    setSkillLibrary((current) => upsertSavedSkills(current, savedSkills));
+    setView({ kind: "today" });
+    setTab("today");
+  }
+
+  function createPlan() {
     setView({ kind: "builder", fresh: true });
   }
 
-  function startNewPlan() {
-    setView({ kind: "chooser" });
-  }
-
-  function chooseScratch() {
-    setView({ kind: "survey" });
-  }
-
-  function choosePaste() {
+  function importPlan() {
     setView({ kind: "paste" });
   }
 
-  function editPlan() {
-    setView({ kind: "builder", fresh: false });
-  }
-
-  function cancelSurvey() {
-    setView({ kind: "today" });
-    setTab("today");
+  function replacePlan() {
+    setView({ kind: "builder", fresh: true });
   }
 
   function cancelBuilder() {
@@ -185,36 +130,27 @@ export function MobileApp() {
 
   function resetProgress() {
     setProgress(() => emptyProgress());
-    setTodayChoices({});
+    setLessonChoices({});
+  }
+
+  function updateSkillLibrary(skills: SavedSkill[]) {
+    setSkillLibrary(skills);
   }
 
   if (!ready) {
     return <p className="py-10 text-center text-[15px] text-muted">Loading…</p>;
   }
 
-  const fullScreen =
-    view.kind === "chooser" || view.kind === "paste" || view.kind === "builder";
-
   if (!profile) {
     return (
       <OnboardingWizard
         initialProfile={null}
-        onComplete={completeSurvey}
+        onComplete={completeOnboarding}
       />
     );
   }
 
-  if (view.kind === "survey") {
-    return (
-      <OnboardingWizard
-        initialProfile={profile}
-        skipName
-        blank
-        onComplete={completeSurvey}
-        onCancel={cancelSurvey}
-      />
-    );
-  }
+  const fullScreen = view.kind === "paste" || view.kind === "builder";
 
   const tabs = [
     ["today", "Today", Star],
@@ -234,30 +170,11 @@ export function MobileApp() {
               {progress.xp}
             </span>
           )}
-          {progress.streakDays > 0 && (
-            <span className="chip chip-streak">
-              <Flame />
-              {progress.streakDays}
-            </span>
-          )}
         </div>
       </header>
 
       <main className="app-main flex-1">
-        {view.kind === "chooser" ? (
-          <div className="flex flex-col gap-4">
-            <h2 className="font-display text-[22px] font-bold text-heading">Start a new plan</h2>
-            <button onClick={chooseScratch} className="push-btn w-full">
-              Create from scratch
-            </button>
-            <button onClick={choosePaste} className="push-btn push-btn-white w-full">
-              Paste an existing plan
-            </button>
-            <button onClick={() => setView({ kind: "today" })} className="text-btn self-start">
-              Cancel
-            </button>
-          </div>
-        ) : view.kind === "paste" ? (
+        {view.kind === "paste" ? (
           <PastePlanScreen
             profile={profile}
             onPlan={applyPlan}
@@ -269,46 +186,53 @@ export function MobileApp() {
             plan={plan}
             fresh={view.fresh}
             backLabel={view.fresh ? "Cancel" : "Back"}
+            savedSkills={skillLibrary}
+            draft={planDraft}
             onPlan={applyPlan}
             onProfile={setProfile}
+            onDraft={setPlanDraft}
             onBack={cancelBuilder}
           />
         ) : tab === "today" ? (
           <MobileTodayScreen
             plan={plan}
-            task={todayTask}
-            options={todayDay?.tasks ?? []}
             progress={progress}
-            config={config}
-            blocker={blocker}
+            chosenTaskId={current ? lessonChoices[current.id] : undefined}
             error={actionError}
-            now={now}
             onChoose={chooseTask}
-            onCompleteDirect={completeDirect}
-            onGoPlan={() => setTab("plan")}
+            onComplete={completeDirect}
+            onCreatePlan={createPlan}
+            onImportPlan={importPlan}
           />
         ) : tab === "plan" ? (
           <div className="flex flex-col gap-4">
-            <div className="grid gap-2 sm:grid-cols-2">
-              {plan && (
-                <button onClick={editPlan} className="push-btn push-btn-white w-full">
-                  Edit current plan
-                </button>
-              )}
-              <button onClick={startNewPlan} className="push-btn w-full">
-                Start a new plan
+            {planDraft && (
+              <button onClick={createPlan} className="push-btn w-full">
+                Continue plan draft
               </button>
-            </div>
+            )}
             {plan ? (
               <MobilePlanScreen
                 plan={plan}
                 progress={progress}
-                deadlineTime={config.deadlineTime}
+                onCreatePlan={createPlan}
+                onImportPlan={importPlan}
+                onReplacePlan={replacePlan}
               />
             ) : (
-              <div>
-                <h2 className="font-display text-[20px] font-bold text-heading">Your plan</h2>
-                <p className="mt-1 text-[14px] text-muted">No plan yet.</p>
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="font-display text-[20px] font-bold text-heading">Your plan</h2>
+                  <p className="mt-1 text-[14px] text-muted">No plan yet.</p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <button onClick={createPlan} className="push-btn w-full">
+                    Create a plan
+                  </button>
+                  <button onClick={importPlan} className="push-btn push-btn-white w-full">
+                    Import a plan
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -317,8 +241,8 @@ export function MobileApp() {
         ) : (
           <MobileSettingsScreen
             profile={profile}
-            config={config}
-            onChange={setConfig}
+            skillLibrary={skillLibrary}
+            onSkillLibrary={updateSkillLibrary}
             onProfileName={(name) =>
               setProfile({ ...profile, displayName: name, updatedAt: new Date().toISOString() })
             }
@@ -378,25 +302,34 @@ export function MobileApp() {
               id="plan-complete-title"
               className="font-display text-[34px] leading-[1.08] font-bold tracking-tight text-heading"
             >
-              Plan complete!
+              All lessons done
             </h2>
             <p className="mt-2 text-[15px] text-muted">
-              {celebration.title} · {celebration.days} days · {celebration.xp} XP
+              {celebration.title} · {celebration.lessons} lessons · {celebration.xp} XP
             </p>
             <button
               onClick={() => {
                 setCelebration(null);
-                startNewPlan();
+                createPlan();
               }}
               className="push-btn mt-5 w-full"
             >
-              Create a new plan
+              Create a plan
+            </button>
+            <button
+              onClick={() => {
+                setCelebration(null);
+                importPlan();
+              }}
+              className="push-btn push-btn-white mt-2 w-full"
+            >
+              Import a plan
             </button>
             <button
               onClick={() => setCelebration(null)}
               className="text-btn mt-3 self-center"
             >
-              Maybe later
+              Close
             </button>
           </div>
         </div>

@@ -2,38 +2,40 @@ import { describe, expect, it } from "vitest";
 import { completeTask, emptyProgress, levelForXp } from "./xp";
 
 describe("xp", () => {
-  it("awards base xp plus streak bonus", () => {
+  it("awards base xp without a streak bonus", () => {
     const result = completeTask(emptyProgress(), {
       taskId: "t1",
-      date: "2026-12-11",
       difficulty: "medium",
       kind: "project",
     });
-    expect(result.xpEarned).toBe(160);
-    expect(result.progress.xp).toBe(160);
-    expect(result.progress.streakDays).toBe(1);
+    expect(result.xpEarned).toBe(150);
+    expect(result.progress.xp).toBe(150);
     expect(result.progress.completedTaskIds).toEqual(["t1"]);
   });
 
-  it("continues a streak on the next day", () => {
-    const result = completeTask(
-      { ...emptyProgress(), streakDays: 3, lastCompletedDate: "2026-12-10" },
-      { taskId: "t2", date: "2026-12-11", difficulty: "easy", kind: "quick" },
-    );
-    expect(result.progress.streakDays).toBe(4);
-    expect(result.xpEarned).toBe(90);
+  it("gives no bonus for a second lesson on the same day", () => {
+    const first = completeTask(emptyProgress(), {
+      taskId: "t1",
+      difficulty: "easy",
+      kind: "quick",
+    });
+    const second = completeTask(first.progress, {
+      taskId: "t2",
+      difficulty: "easy",
+      kind: "quick",
+    });
+    expect(second.xpEarned).toBe(50);
+    expect(second.progress.xp).toBe(100);
   });
 
   it("is idempotent for the same task", () => {
     const first = completeTask(emptyProgress(), {
       taskId: "t1",
-      date: "2026-12-11",
       difficulty: "easy",
       kind: "quick",
     });
     const second = completeTask(first.progress, {
       taskId: "t1",
-      date: "2026-12-11",
       difficulty: "easy",
       kind: "quick",
     });
@@ -49,16 +51,9 @@ describe("xp", () => {
   });
 
   it("keeps every completed task id", () => {
-    const base = {
-      xp: 0,
-      level: 1,
-      streakDays: 1,
-      lastCompletedDate: "2026-12-10" as string | null,
-      completedTaskIds: ["p1", "p2"],
-    };
+    const base = { xp: 0, level: 1, completedTaskIds: ["p1", "p2"] };
     const result = completeTask(base, {
       taskId: "p3",
-      date: "2026-12-11",
       difficulty: "medium",
       kind: "project",
     });
